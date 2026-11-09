@@ -795,7 +795,8 @@ class BpsBuilder:
                          'h_dict': self.dae['h_dict'],
                          'xy_0_dict': self.dae['xy_0_dict'],
                          'faults': self.fault_targets,
-                         'sppc': self.dae.get('sppc', {})}
+                         'sppc': self.dae.get('sppc', {}),
+                         'discrete': self.dae.get('discrete', {})}
         if self.testing:
             self.sys_dict.update({'testing':True})
 

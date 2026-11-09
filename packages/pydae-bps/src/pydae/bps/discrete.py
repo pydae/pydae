@@ -46,14 +46,26 @@ of known discrete-capable model modules (``DEFAULT_DISCRETE_MODULES``) for that
 factory, plus any factory registered via :func:`register_discrete`. It does not
 blind-scan packages (the model dirs hold dev/test scripts that must not import).
 
+Hierarchy: general -> family -> device
+---------------------------------------
+Device builders declare their discrete part at build time in
+``sys_dict['discrete']`` (``{family: [{type, name, bus, ...}, ...]}``); the
+SymPy builder carries it into ``{name}_data.json`` so the compiled ctypes/cffi
+``Model`` sees it too. :meth:`DiscreteOrchestrator.from_model` hands each
+family's entries to that family's orchestrator (:data:`FAMILY_MODULES`, e.g.
+:mod:`pydae.bps.pvs.pvs_discrete`), which builds one object per device (e.g.
+:class:`pydae.bps.pvs.pv_pq_ss.PvPqSsDiscrete`). Each step goes down the same
+path -- general -> family -> device -- and each device's report comes back up;
+:attr:`DiscreteOrchestrator.report` holds the latest ones by family.
+
 Typical use::
 
     from pydae.bps.discrete import DiscreteOrchestrator
 
-    discrete = DiscreteOrchestrator.from_model(model)   # generic, auto-discovers
+    disc = DiscreteOrchestrator.from_model(model)
     for t in times:
-        discrete.step(model)          # run every element's discrete part
-        model.run(t, {}, method='trapezoidal')
+        disc.step(model, t)           # every device's discrete part
+        model.run(t, {})              # the continuous DAE
 
 For the real-time API, attach it and the background loop calls it each chunk::
 
@@ -61,6 +73,7 @@ For the real-time API, attach it and the background loop calls it each chunk::
     app.state.discrete = DiscreteOrchestrator.from_model(model)
 """
 import importlib
+import inspect
 from typing import Any, Callable, Dict, List, Optional
 
 # Named latency tiers -> period in seconds. "low" == every step; "mid" ~ fast
@@ -80,6 +93,41 @@ DEFAULT_DISCRETE_MODULES: List[str] = [
     "pydae.bps.utils.frt",
     "pydae.bps.ppcs.sppc",
 ]
+
+# Device family -> module exposing ``make_discrete(model, entries, **defaults)``,
+# the family orchestrator for the ``sys_dict['discrete'][family]`` entries.
+FAMILY_MODULES: Dict[str, str] = {
+    "pvs": "pydae.bps.pvs.pvs_discrete",
+}
+
+
+def discrete_metadata(model: Any) -> Dict[str, list]:
+    """The model's discrete declarations, ``{family: [entry, ...]}``.
+
+    Read from ``model.sys_dict`` (CasadiModel) or from the metadata JSON the
+    compiled ``Model`` loads (``model.data_dict``); empty if neither has it.
+    """
+    for src in ("sys_dict", "data_dict"):
+        d = getattr(model, src, None)
+        if isinstance(d, dict) and d.get("discrete"):
+            return d["discrete"]
+    return {}
+
+
+def _clock(model: Any) -> Optional[float]:
+    """Simulation time of a model: ``t`` (CasadiModel) or ``t_start`` (ctypes)."""
+    t = getattr(model, "t", None)
+    return t if t is not None else getattr(model, "t_start", None)
+
+
+def _takes_time(controller: Any) -> bool:
+    """True if ``controller.step`` accepts the clock as a second argument."""
+    try:
+        params = list(inspect.signature(controller.step).parameters.values())
+    except (TypeError, ValueError):
+        return False
+    return len(params) >= 2 or any(p.kind is p.VAR_POSITIONAL for p in params)
+
 
 # Factories registered at import time by model modules (optional extension point
 # complementing DEFAULT_DISCRETE_MODULES). Deduplicated against it by identity.
@@ -131,6 +179,10 @@ class DiscreteOrchestrator:
         self.tiers: Dict[str, float] = dict(tiers) if tiers else dict(DEFAULT_TIERS)
         # Next due sim-time per controller (keyed by id); unset => run next step.
         self._next_due: Dict[int, float] = {}
+        # Family name -> family orchestrator (subset of ``controllers``), and
+        # the latest report each one sent back up.
+        self.families: Dict[str, Any] = {}
+        self.report: Dict[str, Any] = {}
 
     @classmethod
     def from_model(cls, model: Any, modules: Optional[List[str]] = None,
@@ -146,13 +198,28 @@ class DiscreteOrchestrator:
         factories. Factories are deduplicated by identity so a module listed in
         both ``modules`` and the registry runs once. ``tiers`` overrides the
         default latency-tier periods (see :data:`DEFAULT_TIERS`).
+
+        Families declared in the model's discrete metadata are built first
+        (general -> family -> device); ``factory_kwargs`` are passed to them as
+        orchestrator-wide defaults (e.g. ``law``), which a device's own hjson
+        settings override.
         """
+        families: Dict[str, Any] = {}
+        for family, entries in discrete_metadata(model).items():
+            modpath = FAMILY_MODULES.get(family)
+            if modpath is None:
+                continue
+            fam = importlib.import_module(modpath).make_discrete(
+                model, entries, **factory_kwargs)
+            if fam is not None:
+                families[family] = fam
+
         probe = modules if modules is not None else DEFAULT_DISCRETE_MODULES
         factories = _collect_factories(probe) + list(_REGISTRY)
         if extra_factories:
             factories += list(extra_factories)
 
-        controllers: List[Any] = []
+        controllers: List[Any] = list(families.values())
         seen: set = set()
         for fac in factories:
             if id(fac) in seen:
@@ -161,7 +228,9 @@ class DiscreteOrchestrator:
             controller = fac(model, **factory_kwargs)
             if controller is not None:
                 controllers.append(controller)
-        return cls(controllers, tiers=tiers)
+        orch = cls(controllers, tiers=tiers)
+        orch.families = families
+        return orch
 
     def add(self, controller: Any) -> None:
         """Append a controller built or configured by the caller."""
@@ -210,18 +279,23 @@ class DiscreteOrchestrator:
         for those skipped this step.
         """
         if t is None:
-            t = getattr(model, "t", None)
+            t = _clock(model)
+
+        def run(controller):
+            if _takes_time(controller):
+                return controller.step(model, t)
+            return controller.step(model)
 
         results: list = []
         for controller in self.controllers:
             period = self._period_of(controller)
             if t is None or period <= 0.0:
                 # No clock, or a "low" controller -> run every step.
-                results.append(controller.step(model))
+                results.append(run(controller))
                 continue
             due = self._next_due.get(id(controller))
             if due is None or t >= due - _EPS:
-                results.append(controller.step(model))
+                results.append(run(controller))
                 # Advance the schedule; clamp forward if we have fallen behind so
                 # a long gap does not trigger a burst of catch-up runs.
                 base = due if due is not None else t
@@ -229,6 +303,11 @@ class DiscreteOrchestrator:
                 self._next_due[id(controller)] = nxt if nxt > t else t + period
             else:
                 results.append(None)
+        # Collect what each family sent back up (skipped families keep theirs).
+        for family, fam in self.families.items():
+            r = results[self.controllers.index(fam)]
+            if r is not None:
+                self.report[family] = r
         return results
 
     def __len__(self) -> int:

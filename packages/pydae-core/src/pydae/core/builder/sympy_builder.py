@@ -138,6 +138,12 @@ class Builder:
         self.system_dict_to_json['sparse_backend'] = self.sparse if self.sparse else None
         self.system_dict_to_json['target'] = self.target
 
+        # Opaque per-device discrete-control declarations (written by the
+        # domain builders, read back by e.g. pydae.bps.discrete). Carried
+        # through untouched so the compiled Model can find them too.
+        if self.raw_sys.get('discrete'):
+            self.system_dict_to_json['discrete'] = self.raw_sys['discrete']
+
         # Create dictionaries for the code generator with the symbolic equations
         self.f_ini_list = [{'sym': eq} for eq in self.sys['f']]
         self.f_run_list = [{'sym': eq} for eq in self.sys['f']]
