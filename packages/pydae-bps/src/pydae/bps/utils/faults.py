@@ -179,7 +179,7 @@ class FaultManager:
 # FaultManager.apply/clear). These live outside FaultManager on purpose.
 # ---------------------------------------------------------------------- #
 def lvrt_response(devices, v_lvrt: float = 0.85, iq=0.5, i_active: float = 0.0,
-                  gain: float = 0.5) -> Callable:
+                  gain: float = 0.5, buses=None) -> Callable:
     """Standard low-voltage ride-through response for grid-following converters.
 
     Returns an ``on_step(model) -> max_change`` callback for
@@ -190,19 +190,23 @@ def lvrt_response(devices, v_lvrt: float = 0.85, iq=0.5, i_active: float = 0.0,
     reactive current reference is ``iq``: a scalar, or a callable grid-code curve
     ``iq(V)`` (e.g. Spanish REE PO 12.3). ``i_active`` is the active current in
     LVRT. ``gain`` damps the fixed-point relaxation FaultManager runs each step.
+    ``buses`` maps a device name to the bus whose voltage it measures (default:
+    the name itself).
 
     Because the converter references are reached through FaultManager's
     continuation (not a time-domain ramp), this converges for any fault depth,
     including deep faults where the constant-power current would otherwise
     diverge.
     """
+    buses = buses or {}
+
     def _iq_of(V):
         return iq(V) if callable(iq) else iq
 
     def on_step(model) -> float:
         max_change = 0.0
         for bus in devices:
-            V = model.get_value(f'V_{bus}')
+            V = model.get_value(f'V_{buses.get(bus, bus)}')
             mode_tgt = 1.0 if V <= v_lvrt else 0.0
             iq_tgt = _iq_of(V) if mode_tgt else 0.0
             le = model.get_value(f'lvrt_ext_{bus}')
@@ -219,7 +223,8 @@ def lvrt_response(devices, v_lvrt: float = 0.85, iq=0.5, i_active: float = 0.0,
 
 
 def ted749_response(devices, K_1=2.0, i_lim_up=0.9, i_lim_lo=-0.9,
-                    V_min=0.85, V_max=1.15, i_max=1.0, gain=0.5) -> Callable:
+                    V_min=0.85, V_max=1.15, i_max=1.0, gain=0.5,
+                    buses=None) -> Callable:
     r"""Orden TED/749/2020 fast-current-injection response, as an ``on_step``.
 
     The continuation-side twin of
@@ -246,13 +251,15 @@ def ted749_response(devices, K_1=2.0, i_lim_up=0.9, i_lim_lo=-0.9,
     The pre-disturbance operating point (``U1i``, ``I1i`` and the active
     current) is captured on the first call, so build one callback per event,
     before ``apply()``, and reuse that same object for the matching ``clear()``.
+    ``buses`` maps a device name to the bus whose voltage it measures.
     """
+    buses = buses or {}
     pre: Dict[str, Tuple[float, float, float]] = {}
 
     def on_step(model) -> float:
         max_change = 0.0
         for bus in devices:
-            V = model.get_value(f'V_{bus}')
+            V = model.get_value(f'V_{buses.get(bus, bus)}')
             if bus not in pre:
                 # First sweep: latch the operating point the model came in with.
                 iq0 = model.get_value(f'q_s_{bus}') / V if V > 0.0 else 0.0
@@ -287,6 +294,20 @@ def ted749_response(devices, K_1=2.0, i_lim_up=0.9, i_lim_lo=-0.9,
             model.set_value(f'i_sr_ref_{bus}', new_iq)
             model.set_value(f'i_sa_ref_{bus}', new_ia)
         return max_change
+
+    return on_step
+
+
+def combine_responses(responses) -> Callable:
+    """Chain several ``on_step`` callbacks into one for :class:`FaultManager`.
+
+    Each sweep calls every callback in turn and reports the largest change, so
+    devices following different grid codes relax together.
+    """
+    responses = [r for r in responses if r is not None]
+
+    def on_step(model) -> float:
+        return max((r(model) for r in responses), default=0.0)
 
     return on_step
 

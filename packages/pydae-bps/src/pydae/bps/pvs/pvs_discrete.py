@@ -34,6 +34,12 @@ class PvsDiscrete:
     def step(self, model, t=None):
         return {dev.name: dev.step(model, t) for dev in self.devices}
 
+    def fault_response(self, gain=0.5):
+        """One FaultManager callback relaxing every device with its own law."""
+        from pydae.bps.utils.faults import combine_responses
+        return combine_responses(dev.fault_response(gain=gain)
+                                 for dev in self.devices)
+
 
 def make_discrete(model, entries, **defaults):
     """Build the family orchestrator, or ``None`` if no entry has a discrete part.

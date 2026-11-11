@@ -249,6 +249,21 @@ class DiscreteOrchestrator:
             if callable(sync):
                 sync(model)
 
+    def fault_response(self, gain: float = 0.5) -> Callable:
+        """The ``on_step`` callback for a :class:`~pydae.bps.utils.faults.FaultManager`
+        event, built from the same controllers :meth:`step` drives.
+
+        Every controller exposing ``fault_response`` contributes (each device with
+        its own ``frt`` law and tunables), so the continuation reaches the
+        operating point the relays then hold, with no device list or law
+        parameters repeated by the caller. Build one per event, before
+        ``apply()``, and pass the same object to the matching ``clear()``.
+        """
+        from pydae.bps.utils.faults import combine_responses
+        return combine_responses(c.fault_response(gain=gain)
+                                 for c in self.controllers
+                                 if callable(getattr(c, "fault_response", None)))
+
     def reset_schedule(self) -> None:
         """Clear the tier timers so every controller fires on the next step.
 

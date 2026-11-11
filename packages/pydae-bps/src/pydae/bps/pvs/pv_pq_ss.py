@@ -426,6 +426,10 @@ class PvPqSsDiscrete:
     def sync(self, model):
         self.relay.sync(model)
 
+    def fault_response(self, gain=0.5):
+        """This device's FaultManager callback, following its own ``frt`` law."""
+        return self.relay.fault_response(gain=gain)
+
     def step(self, model, t=None):
         """Run the device's discrete part once; returns a small status report.
 
