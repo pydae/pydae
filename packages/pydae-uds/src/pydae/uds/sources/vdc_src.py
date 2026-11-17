@@ -45,7 +45,8 @@ def vdc_src(grid,data):
     grid.dae['params_dict'].update({f'R_g_{name}':3})   
     grid.dae['h_dict'].update({f'p_h_{name}':p_h})   
 
-    grid.omega_coi_denominator += 1e6
+    # a DC source has no AC frequency: no contribution to the centre of inertia (it added
+    # 1e6 to the denominator only, which pulled omega_coi towards 0)
 
 def development():
     v_hp, v_hn, v_ref = sym.symbols(f'v_hp,v_hn,v_ref', real=True)

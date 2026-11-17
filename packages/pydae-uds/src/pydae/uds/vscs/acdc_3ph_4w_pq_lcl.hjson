@@ -1,0 +1,60 @@
+{
+// acdc_3ph_4w_pq_lcl: the four-leg VSC behind an LCL filter, p and q set per phase at the bus,
+// with the losses of the four-leg VSC paper (paper_vsc4w_losses): a surrogate
+// of its ripple model per leg and device type, and the modules' Foster thermal networks.
+// xml_igbt / xml_diode: the module's PLECS thermal descriptions (vendor files, not copied
+// here: Infineon's terms of use treat them as confidential). loss_coefs: written by
+//   python code/pydae_loss_surrogate.py <this file> --design dev20     (in paper_vsc4w_losses)
+// loss_table (used when given, CasADi backend; loss_coefs then only for SymPy): the paper's
+// model tabulated, no fit, written by
+//   python code/pydae_loss_table.py <acdc_3ph_4w_pq_loss.hjson> --design dev20
+// Paths are relative to the working directory when pydae builds (run from this folder).
+// L_t, R_t, L_s, R_s, C_f, R_d: the LCL filter per phase, SI units (H, ohm, F), here the paper's
+//   20 kVA converter, the filter the loss coefficients were fitted with (a different one is
+//   warned about). Neutral branch: L_tn, R_tn, L_sn, R_sn, default the phase values. F_n: 50 Hz.
+// tau_min (optional, s; default 0.01): thermal time constants below it become algebraic, so the
+//   model runs at large steps (Dt >= 20 ms). Raise it for larger steps, e.g. 0.025 drops the
+//   10 and 20 ms terms of these Infineon modules (34 -> 18 states); lower it to keep faster ones.
+// thermal (optional; default "cauer"): "cauer", the network PLECS simulates, or "foster",
+//   the datasheet form (same steady state, junctions rise faster after a step).
+system:{S_base:1e6, K_p_agc:0.0, K_i_agc:0.0, K_xif:0.1,phi_deg_default:0.0}
+buses:[
+         {name: "AC",  pos_x:   0, pos_y: 0, units: "m", U_kV:0.4},
+         {name: "DC",  pos_x:  30, pos_y: 0, units: "m", U_kV:0.8, "acdc":"DC","nodes":[0,1]},
+        ],
+shunts:[
+        {bus: "AC" , R:  3.0, X: 0.0, bus_nodes: [3]}
+        ],
+sources:[
+        {bus: "AC", type:"ac3ph4w_ideal"},
+        {bus:"DC", type:"vdc_src",v_ref:800}
+        ],
+vscs:[
+     {"type":"acdc_3ph_4w_pq_lcl","bus_ac":"AC","bus_dc":"DC",
+      "L_t":2.5e-3, "R_t":0.1, "L_s":2.5e-3, "R_s":0.1, "C_f":1e-6, "R_d":27.0,
+      "xml_igbt":"../../../../../../../papers/paper_vsc4w_losses/data/infineon-fs75r12kt4-plecs-simulationmodels-en/FS75R12KT4_switch.xml",
+      "xml_diode":"../../../../../../../papers/paper_vsc4w_losses/data/infineon-fs75r12kt4-plecs-simulationmodels-en/FS75R12KT4_diode.xml",
+      "fsw":5000,
+      "loss_coefs":"acdc_3ph_4w_pq_loss_coefs.json", "loss_table":"acdc_3ph_4w_pq_loss_table.npz",
+      "Rth_hs":0.01, "tau_hs":180.0, "RthCH_igbt":0.195, "RthCH_diode":0.311, "T_amb":40.0, "tau_min":0.01, "thermal":"cauer"}
+        ],
+line_codes:
+        {
+        UG1dc:
+                {R:[[ 0.211,  0.0],
+                [ 0.0,  0.211]],
+                X:[[ 0.0,  0.0],
+                [ 0.0,  0.0]], I_max:430.0
+                },
+        UG1:
+                {R:[[ 0.211,  0.049,  0.049,  0.049],
+                    [ 0.049,  0.211,  0.049,  0.049],
+                    [ 0.049,  0.049,  0.211,  0.049],
+                    [ 0.049,  0.049,  0.049,  0.211]],
+                X:[[ 0.747,  0.673,  0.651,  0.673],
+                   [ 0.673,  0.747,  0.673,  0.651],
+                   [ 0.651,  0.673,  0.747,  0.673],
+                   [ 0.673,  0.651,  0.673,  0.747]], I_max:200.0
+                }
+        }
+ }

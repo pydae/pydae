@@ -4,6 +4,9 @@
 // xml_igbt / xml_diode: the module's PLECS thermal descriptions (vendor files, not copied
 // here: Infineon's terms of use treat them as confidential). loss_coefs: written by
 //   python code/pydae_loss_surrogate.py <this file> --design dev20     (in paper_vsc4w_losses)
+// loss_table (used when given, CasADi backend; loss_coefs then only for SymPy): the paper's
+// model tabulated, no fit, written by
+//   python code/pydae_loss_table.py <acdc_3ph_4w_pq_loss.hjson> --design dev20
 // Paths are relative to the working directory when pydae builds (run from this folder).
 // tau_min (optional, s; default 0.01): thermal time constants below it become algebraic, so the
 //   model runs at large steps (Dt >= 20 ms). Raise it for larger steps, e.g. 0.025 drops the
@@ -27,7 +30,7 @@ vscs:[
       "xml_igbt":"../../../../../../../papers/paper_vsc4w_losses/data/infineon-fs75r12kt4-plecs-simulationmodels-en/FS75R12KT4_switch.xml",
       "xml_diode":"../../../../../../../papers/paper_vsc4w_losses/data/infineon-fs75r12kt4-plecs-simulationmodels-en/FS75R12KT4_diode.xml",
       "fsw":5000,
-      "loss_coefs":"acdc_3ph_4w_pq_loss_coefs.json",
+      "loss_coefs":"acdc_3ph_4w_pq_loss_coefs.json", "loss_table":"acdc_3ph_4w_pq_loss_table.npz",
       "Rth_hs":0.01, "tau_hs":180.0, "RthCH_igbt":0.195, "RthCH_diode":0.311, "T_amb":40.0, "tau_min":0.01, "thermal":"cauer"}
         ],
 line_codes:

@@ -89,7 +89,10 @@ def ac3ph4w_ideal(grid,data):
             + (v_sb_i*i_sb_r - v_sb_r*i_sb_i) \
             + (v_sc_i*i_sc_r - v_sc_r*i_sc_i)
 
-    V_1 = 400/np.sqrt(3)
+    # phase-to-neutral rms from the bus voltage (was fixed at 400/sqrt(3) whatever the bus: a 690 V
+    # bus got a 400 V source); a data['V_1'] overrides, 400 V if the bus has no U_kV
+    U_kV = next((b.get('U_kV', 0.4) for b in getattr(grid, 'buses', []) if b.get('name') == name), 0.4)
+    V_1 = data.get('V_1', U_kV*1000.0/np.sqrt(3))
 
     u_ini_dict.update({f'e_ao_m_{name}':V_1,f'e_bo_m_{name}':V_1,f'e_co_m_{name}':V_1,f'e_no_m_{name}':0.0})
     u_run_dict.update({f'e_ao_m_{name}':V_1,f'e_bo_m_{name}':V_1,f'e_co_m_{name}':V_1,f'e_no_m_{name}':0.0})
@@ -120,8 +123,15 @@ def ac3ph4w_ideal(grid,data):
     HS_coi  = 1.0
     omega_coi_i = 1.0
 
-    grid.omega_coi_numerator += 1e6
-    grid.omega_coi_denominator += 1e6
+    # weight in the COI frequency: an input, K_coi_{name} (default 1, the source dominating with
+    # 1e6); 0 takes it out, e.g. behind an open breaker, so an islanded network's frame follows
+    # its own grid formers (otherwise their angles turn at their frequency deviation and the
+    # integration step is bound by it)
+    K_coi = bk.symbols(f'K_coi_{name}')
+    u_ini_dict.update({f'K_coi_{name}':1.0})
+    u_run_dict.update({f'K_coi_{name}':1.0})
+    grid.omega_coi_numerator += 1e6*K_coi
+    grid.omega_coi_denominator += 1e6*K_coi
 
     grid.dae['h_dict'].update({f'p_{name}':p_total})
     grid.dae['h_dict'].update({f'q_{name}':q_total})
