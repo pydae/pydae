@@ -105,6 +105,32 @@ Typical use in a discrete controller::
             self.pmu.update(model, t)              # safe to call from many controllers
             f, rocof = self.pmu.freq, self.pmu.dfreq
 
+Performance-class presets
+-------------------------
+:func:`pmu_class_settings` (or ``class: "P" | "M"`` in a ``freq: {type: "pmu"}``
+block) sets the windows from the IEC/IEEE 60255-118-1 / IEEE C37.118.1a step
+response-time limits, so the PMU is the **slowest one the class allows** — the
+conservative choice for a controller study:
+
+=====  ====================  ======================  =====
+class  ``Tw`` (FREQ)         ``Tw_rocof`` (DFREQ)    order
+=====  ====================  ======================  =====
+P      4.5/f_n (90 ms @50)   6/f_n (120 ms @50)      2
+M      14/F_s                14/F_s                  2
+=====  ====================  ======================  =====
+
+``F_s`` is the reporting rate (frames/s, default ``f_n``). A sliding window
+forgets a disturbance completely after its length, so the step response time is
+at most ``Tw`` (``Tw_rocof``) by construction. ``order`` 2 because the
+estimator reports at the window end, with no timestamp compensation: order 1
+would lag the standard's ±1 Hz/s ramp by ``Tw/2`` (45 mHz for class P),
+whereas order 2 tracks it exactly. The standard does not limit the frequency
+overshoot on a step (it limits the phasor's), so order 2's 50 % overshoot is
+allowed. Explicit ``Tw``/``Tw_rocof``/``order`` override the preset.
+The M-class FREQ limit (14/F_s) is the value commonly cited for the 2014
+amendment; check it against the standard text before relying on it for
+compliance.
+
 Call ``update`` every solver step. If the solver step is longer than ``dt``,
 the missing samples are interpolated linearly between the last sample and the
 present value; keep ``dt`` a divisor of the solver step for real PMU behaviour.
@@ -379,6 +405,26 @@ def bus_pmu(model, bus, dt=0.001, Tw=0.1, f_n=50.0, order=2, Tw_rocof=None):
 # =============================================================================
 _INPUT_DEFAULTS = {'dt': 0.001, 'Tw': 0.1, 'f_n': 50.0, 'order': 1}
 
+# step response-time limits, in nominal cycles (P) or reporting periods (M)
+PMU_CLASSES = {
+    'P': {'Tw': ('f_n', 4.5), 'Tw_rocof': ('f_n', 6.0), 'order': 2},
+    'M': {'Tw': ('Fs', 14.0), 'Tw_rocof': ('Fs', 14.0), 'order': 2},
+}
+
+
+def pmu_class_settings(pmu_class, f_n=50.0, Fs=None):
+    """``{Tw, Tw_rocof, order}`` of an IEC/IEEE 60255-118-1 class (see the module docstring).
+
+    *Fs* is the reporting rate in frames/s (M class), default *f_n*.
+    """
+    spec = PMU_CLASSES.get(str(pmu_class).upper())
+    if spec is None:
+        raise ValueError(f"pmu_class_settings: unknown class {pmu_class!r} (P, M).")
+    base = {'f_n': float(f_n), 'Fs': float(Fs if Fs is not None else f_n)}
+    return {'Tw': spec['Tw'][1] / base[spec['Tw'][0]],
+            'Tw_rocof': spec['Tw_rocof'][1] / base[spec['Tw_rocof'][0]],
+            'order': spec['order']}
+
 
 def bus_pmu_input(dae, backend, bus, data=None):
     """Declare the PMU of *bus* as model inputs; return the symbol ``omega_pmu_{bus}``.
@@ -392,7 +438,8 @@ def bus_pmu_input(dae, backend, bus, data=None):
 
     One PMU per bus: a second call returns the same symbol; giving it different
     settings (``dt``, ``Tw``, ``order``, ``Tw_rocof``, ``f_n``) raises. Defaults
-    are 1 ms, 100 ms, ``order`` 1 (no overshoot on a frequency step).
+    are 1 ms, 100 ms, ``order`` 1 (no overshoot on a frequency step);
+    ``class: "P" | "M"`` (with ``Fs`` for M) applies :func:`pmu_class_settings`.
 
     The inputs only move while something steps the orchestrator (an offline
     ``disc.step(model, t); model.run(t)`` loop, or the real-time API); a plain
@@ -400,6 +447,10 @@ def bus_pmu_input(dae, backend, bus, data=None):
     """
     data = dict(data or {})
     data.pop('type', None)
+    if 'class' in data:                                   # preset; explicit keys override it
+        preset = pmu_class_settings(data.pop('class'), data.get('f_n', _INPUT_DEFAULTS['f_n']),
+                                    data.pop('Fs', None))
+        data = {**preset, **data}
     cfg = {key: float(data.get(key, default)) for key, default in _INPUT_DEFAULTS.items()}
     cfg['order'] = int(cfg['order'])
     cfg['Tw_rocof'] = float(data.get('Tw_rocof', cfg['Tw']))

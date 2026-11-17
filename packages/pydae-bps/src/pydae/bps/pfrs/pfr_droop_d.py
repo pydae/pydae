@@ -19,7 +19,8 @@ Frequency measurement, chosen with ``freq: {type: ...}``:
   is stepped before ``pfrs``. Nothing is added to the DAE. Settings ``dt``,
   ``Tw`` (defaults 1 ms, 100 ms), ``order`` (default 1: no overshoot on a
   step, lags a ramp by ``Tw/2``; 2: exact on a ramp, overshoots a step by
-  50 %), ``Tw_rocof``, ``f_n``. ROCOF is published as ``rocof_pmu_{bus}``.
+  50 %), ``Tw_rocof``, ``f_n``; or ``class: "P" | "M"`` (+ ``Fs``) for the
+  IEC/IEEE 60255-118-1 preset. ROCOF is published as ``rocof_pmu_{bus}``.
   Needs a bus.
 
 :math:`\Delta p_{pfr}` (``p_pfr_{name}``) becomes a model **input** that the

@@ -22,7 +22,8 @@ Frequency, chosen with ``freq: {type: ...}``:
   (:func:`pydae.bps.measurements.pmu.bus_pmu_input`, one per bus, shared),
   written into the input ``omega_pmu_{bus}`` every solver step; the droop
   stays continuous. Settings ``dt``, ``Tw``, ``order`` (default 1),
-  ``Tw_rocof``, ``f_n``. The frequency then only moves while something steps
+  ``Tw_rocof``, ``f_n``, or ``class: "P" | "M"`` (+ ``Fs``) for the
+  IEC/IEEE 60255-118-1 preset (:func:`~pydae.bps.measurements.pmu.pmu_class_settings`). The frequency then only moves while something steps
   :class:`pydae.bps.discrete.DiscreteOrchestrator`
   (``disc.step(model, t); model.run(t)``, or the real-time API), and is held
   between solver steps. Any run method works; in a step-by-step loop with

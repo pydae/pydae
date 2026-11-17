@@ -16,6 +16,11 @@
 - ``test_bus_pmu_input`` — (no compiler) one PMU per bus as model inputs,
   declared for the orchestrator; same settings reuse it, different ones raise;
   ``PmuInput`` writes omega/rocof every step.
+- ``test_class_presets`` — P/M windows from the step response-time limits;
+  explicit settings override; ``class`` works through ``bus_pmu_input``.
+- ``test_class_compliance`` — on a 10° phase step the FREQ/ROCOF errors are
+  back within limits before the class response times, and a ±1 Hz/s ramp is
+  tracked within the ramp limits.
 - ``test_on_model`` — a +0.2 Hz grid step on the pfr_droop fixture: the PMU
   reads 50.2 Hz and agrees with the PLL in steady state.
 
@@ -218,3 +223,45 @@ def test_bus_pmu_input():
     assert model.written["omega_pmu_POI"] == pytest.approx(50.2 / 50.0, abs=1e-8)
     assert model.written["rocof_pmu_POI"] == pytest.approx(0.0, abs=1e-4)
     assert writer.report["ready"] == 1.0
+
+
+def test_class_presets():
+    from pydae.bps.measurements.pmu import bus_pmu_input, pmu_class_settings
+
+    assert pmu_class_settings("P") == pytest.approx({"Tw": 0.09, "Tw_rocof": 0.12, "order": 2})
+    assert pmu_class_settings("p", f_n=60.0) == pytest.approx({"Tw": 0.075, "Tw_rocof": 0.1, "order": 2})
+    assert pmu_class_settings("M") == pytest.approx({"Tw": 0.28, "Tw_rocof": 0.28, "order": 2})
+    assert pmu_class_settings("M", Fs=100.0) == pytest.approx({"Tw": 0.14, "Tw_rocof": 0.14, "order": 2})
+    with pytest.raises(ValueError, match="unknown class"):
+        pmu_class_settings("X")
+
+    dae, backend = _dae()
+    bus_pmu_input(dae, backend, "POI", {"type": "pmu", "class": "M", "Fs": 100.0, "dt": 0.01, "order": 1})
+    (entry,) = dae["discrete"]["measurements"]
+    assert (entry["Tw"], entry["Tw_rocof"], entry["order"]) == pytest.approx((0.14, 0.14, 1))   # order overridden
+
+
+@pytest.mark.parametrize("cls, Fs, rt_f, rt_r, rfe_step, rfe_ramp", [
+    ("P", None, 4.5 / 50, 6.0 / 50, 0.4, 0.4),
+    ("M", 50.0, 14 / 50, 14 / 50, 0.1, 0.2),
+])
+def test_class_compliance(cls, Fs, rt_f, rt_r, rfe_step, rfe_ramp):
+    from pydae.bps.measurements.pmu import pmu_class_settings
+
+    dt = 0.001
+    kw = pmu_class_settings(cls, Fs=Fs)
+    t = np.arange(0, 1.0, dt)
+    phi = np.where(t >= 0.5, math.pi / 18, 0.0)                         # 10° phase step at 0.5 s
+    _, freq, dfreq = estimate_series(phi, dt, f_0=50.0, wrapped=False, **kw)
+
+    def response(err, limit):
+        out = np.where(np.abs(err) > limit)[0]
+        return t[out[-1]] - 0.5 if len(out) else 0.0
+    assert response(freq - 50.0, 0.005) <= rt_f + 1e-9
+    assert response(dfreq, rfe_step) <= rt_r + 1e-9
+
+    ramp = TWO_PI * 0.5 * 1.0 * t**2                                     # +1 Hz/s
+    _, freq, dfreq = estimate_series(ramp, dt, f_0=50.0, wrapped=False, **kw)
+    full = t >= max(kw["Tw"], kw["Tw_rocof"])
+    assert np.max(np.abs(freq[full] - (50.0 + t[full]))) <= 0.01
+    assert np.max(np.abs(dfreq[full] - 1.0)) <= rfe_ramp

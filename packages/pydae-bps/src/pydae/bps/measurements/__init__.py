@@ -8,7 +8,7 @@
 Each is built once per bus and shared by every controller that asks for it.
 """
 from pydae.bps.measurements.pll import bus_frequency
-from pydae.bps.measurements.pmu import BusPmu, QuadraticPmu, bus_pmu, bus_pmu_input, estimate_series
+from pydae.bps.measurements.pmu import BusPmu, QuadraticPmu, bus_pmu, bus_pmu_input, estimate_series, pmu_class_settings
 from pydae.bps.measurements.v_filter import bus_voltage
 
-__all__ = ["bus_frequency", "bus_voltage", "bus_pmu", "bus_pmu_input", "BusPmu", "QuadraticPmu", "estimate_series"]
+__all__ = ["bus_frequency", "bus_voltage", "bus_pmu", "bus_pmu_input", "pmu_class_settings", "BusPmu", "QuadraticPmu", "estimate_series"]
