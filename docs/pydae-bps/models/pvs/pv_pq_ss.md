@@ -14,10 +14,10 @@ optional SS filter.
 
 Unlike ``pv_dq_vrt``, the LVRT trigger has **no ramp state**: ``lvrt_ext``
 enters the blend directly.  The commutation is rate-limited outside the DAE
-instead, by the discrete relay in `pydae.bps.utils.frt`, which steps
-``lvrt_ext`` toward its target once per time step.  Keeping it out of the DAE
-means the relay's hysteresis and rate limit can be retuned without rebuilding
-the model.
+instead, by the discrete relay in :mod:`pydae.bps.utils.frt` (re-exported
+below), which steps ``lvrt_ext`` toward its target once per time step.  Keeping
+it out of the DAE means the relay's hysteresis and rate limit can be retuned
+without rebuilding the model.
 
 **Auxiliary equations**
 
@@ -34,10 +34,18 @@ $$\dot{x} = A_{pq}\, x + B_{pq} \begin{bmatrix} p_{s,ppc} \\ q_{s,ppc} \end{bmat
 $$\begin{bmatrix} p_{s,ppc,d} \\ q_{s,ppc,d} \end{bmatrix} =
 C_{pq}\, x + D_{pq} \begin{bmatrix} p_{s,ppc} \\ q_{s,ppc} \end{bmatrix}$$
 
+**Q-V droop**
+
+Reactive power absorbed in proportion to the overvoltage, so the inverter
+supports the terminal voltage.  With the default $K_{qv} = 0$ the term
+vanishes and the fixed reference is used unchanged:
+
+$$q_{s,ppc,droop} = q_{s,ppc,d} + K_{qv}\,(V_{qref} - v_m)$$
+
 **Current references (PQ mode)**
 
-$$i_{sr,pq} = \frac{p_{s,ppc,d}\, v_{sr} + q_{s,ppc,d}\, v_{si}}{v_{sq\_mag}}$$
-$$i_{si,pq} = \frac{p_{s,ppc,d}\, v_{si} - q_{s,ppc,d}\, v_{sr}}{v_{sq\_mag}}$$
+$$i_{sr,pq} = \frac{p_{s,ppc,d}\, v_{sr} + q_{s,ppc,droop}\, v_{si}}{v_{sq\_mag}}$$
+$$i_{si,pq} = \frac{p_{s,ppc,d}\, v_{si} - q_{s,ppc,droop}\, v_{sr}}{v_{sq\_mag}}$$
 
 **Current references (arbitrary mode)**
 
@@ -46,8 +54,8 @@ $$i_{si,ar} = \frac{i_{sa,ref}\, v_{si} - i_{sr,ref}\, v_{sr}}{v_m}$$
 
 **Blending and soft saturation**
 
-$$i_{sr,nosat} = (1 - \text{lvrt\_ramp})\, i_{sr,pq} + \text{lvrt\_ramp}\cdot i_{sr,ar}$$
-$$i_{si,nosat} = (1 - \text{lvrt\_ramp})\, i_{si,pq} + \text{lvrt\_ramp}\cdot i_{si,ar}$$
+$$i_{sr,nosat} = (1 - \text{lvrt\_ext})\, i_{sr,pq} + \text{lvrt\_ext}\cdot i_{sr,ar}$$
+$$i_{si,nosat} = (1 - \text{lvrt\_ext})\, i_{si,pq} + \text{lvrt\_ext}\cdot i_{si,ar}$$
 $$i_{mod} = \sqrt{i_{sr,nosat}^2 + i_{si,nosat}^2 + \epsilon}$$
 $$i_{mod,sat} = \tfrac{1}{2}\!\left(i_{mod} + I_{max}
     - \sqrt{(i_{mod} - I_{max})^2 + \epsilon}\right)$$
