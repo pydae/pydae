@@ -1,0 +1,75 @@
+// ppc_pi test network: a 6 MVA PV plant connected to a 66 kV grid.
+//
+//   PV A - LV_A 0.8 kV -[3.2 MVA 0.8/20 kV]- MV_A -1 km- MV_B -2 km- MV_POI 20 kV
+//   PV B - LV_B 0.8 kV -[3.2 MVA 0.8/20 kV]---------------'           |
+//                                                       [8 MVA 20/66 kV]
+//                                                                     |
+//                          GRID 66 kV (vsource) =10 km 66 kV line= HV_POI
+//
+// The POI is the start of the 66 kV line HV_POI_GRID (monitored). Between the
+// converters and the POI there are LV/MV transformers, an MV cable feeder
+// (radial: A at the far end, B in the middle) and the MV/HV transformer, so
+// the plant gain is close to, but not exactly, 1 (losses, transformer
+// reactance, cable charging), which the PI integrators remove.
+// Used by tests/bps/ppcs/test_ppc_pi.py and the ppc_pi_ff_comparison report.
+{
+  system: {name: "ppc_pi", S_base: 100e6, K_p_agc: 0.0, K_i_agc: 0.0, K_xif: 1e-6},
+  buses: [
+    {name: "LV_A",   P_W: 0.0, Q_var: 0.0, U_kV: 0.8},
+    {name: "LV_B",   P_W: 0.0, Q_var: 0.0, U_kV: 0.8},
+    {name: "MV_A",   P_W: 0.0, Q_var: 0.0, U_kV: 20.0},
+    {name: "MV_B",   P_W: 0.0, Q_var: 0.0, U_kV: 20.0},
+    {name: "MV_POI", P_W: 0.0, Q_var: 0.0, U_kV: 20.0},
+    {name: "HV_POI", P_W: 0.0, Q_var: 0.0, U_kV: 66.0},
+    {name: "GRID",   P_W: 0.0, Q_var: 0.0, U_kV: 66.0}
+  ],
+  // impedances on each transformer's own rating
+  transformers: [
+    {bus_j: "LV_A",   bus_k: "MV_A",   S_mva: 3.2, R_pu: 0.01,  X_pu: 0.06},
+    {bus_j: "LV_B",   bus_k: "MV_B",   S_mva: 3.2, R_pu: 0.01,  X_pu: 0.06},
+    {bus_j: "MV_POI", bus_k: "HV_POI", S_mva: 8.0, R_pu: 0.005, X_pu: 0.10}
+  ],
+  lines: [
+    // 20 kV radial cable feeder (240 mm2 Al XLPE-like): R, X in ohm/km, Bs in S/km
+    {bus_j: "MV_A",   bus_k: "MV_B",   R_km: 0.125, X_km: 0.11, Bs_km: 9.0e-5, km: 1.0},
+    {bus_j: "MV_B",   bus_k: "MV_POI", R_km: 0.125, X_km: 0.11, Bs_km: 9.0e-5, km: 2.0},
+    // 66 kV overhead line to the grid; its sending end is the POI
+    {bus_j: "HV_POI", bus_k: "GRID",   R_km: 0.12,  X_km: 0.40, Bs_km: 2.8e-6, km: 10.0, monitor: true}
+  ],
+  // Each inverter's response to its p/q references: a ~20 ms delay followed by
+  // a 50 ms first-order settle, as measured responses look (dead time, then a
+  // ramp up, no undershoot). Modelled all-pole, so it cannot undershoot:
+  //   H(s) = 1/(1 + s T/2)^2 * 1/(1 + s tau),   T = 20 ms, tau = 50 ms
+  // two 10 ms lags stand in for the 20 ms delay (a Pade approximation would
+  // add right-half-plane zeros and an inverse response). States: lag 1, lag 2,
+  // LPF output; poles -100, -100, -20; DC gain 1.
+  // Step: 5 % at 15 ms, 50 % at 56 ms, 90 % at 138 ms, 98 % at 218 ms.
+  // A_p..D_p filter p_s_ppc and A_q..D_q filter q_s_ppc: same response for P and Q
+  // (written out explicitly; pv_pq_ss would otherwise reuse the P matrices for Q).
+  pvs: [
+    {type: "pv_pq_ss", bus: "LV_A", name: "A", S_n: 3e6, I_max: 1.2, T_lvrt: 0.02, Epsilon: 1e-8,
+     A_p: [[-100.0, 0.0, 0.0], [100.0, -100.0, 0.0], [0.0, 20.0, -20.0]],
+     B_p: [[100.0], [0.0], [0.0]], C_p: [[0.0, 0.0, 1.0]], D_p: [[0.0]],
+     A_q: [[-100.0, 0.0, 0.0], [100.0, -100.0, 0.0], [0.0, 20.0, -20.0]],
+     B_q: [[100.0], [0.0], [0.0]], C_q: [[0.0, 0.0, 1.0]], D_q: [[0.0]]},
+    {type: "pv_pq_ss", bus: "LV_B", name: "B", S_n: 3e6, I_max: 1.2, T_lvrt: 0.02, Epsilon: 1e-8,
+     A_p: [[-100.0, 0.0, 0.0], [100.0, -100.0, 0.0], [0.0, 20.0, -20.0]],
+     B_p: [[100.0], [0.0], [0.0]], C_p: [[0.0, 0.0, 1.0]], D_p: [[0.0]],
+     A_q: [[-100.0, 0.0, 0.0], [100.0, -100.0, 0.0], [0.0, 20.0, -20.0]],
+     B_q: [[100.0], [0.0], [0.0]], C_q: [[0.0, 0.0, 1.0]], D_q: [[0.0]]}
+  ],
+  sources: [{type: "vsource", bus: "GRID", K_delta: 0.001}],
+  ppcs: [
+    {
+      type: "ppc_pi", name: "1",
+      pvs: ["A", "B"],
+      poi_line: "HV_POI_GRID", poi_sign: 1.0,   // HV_POI (bus_j) is the plant side
+      p_poi_ref: 0.5, q_poi_ref: 0.0,
+      // K_i = 5: P settles in 0.49 s, Q in 0.57 s, no overshoot
+      K_pp: 0.1, K_pi: 5.0, K_qp: 0.1, K_qi: 5.0,
+      K_aw: 1.0,                          // anti-windup back-calculation gain
+      p_max: 0.7, p_min: 0.0,             // low on purpose: the anti-windup test exceeds it
+      q_max: 0.3, q_min: -0.3
+    }
+  ]
+}

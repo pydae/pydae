@@ -20,6 +20,9 @@ loads/index
 lines/index
 pods/index
 sources/index
+pfrs/index
+qvs/index
+measurements/index
 ```
 
 To regenerate these pages after adding a new model or updating an existing

@@ -1,0 +1,293 @@
+<mxfile host="Electron">
+  <diagram name="ppc_pi" id="ppc_pi">
+    <mxGraphModel dx="1400" dy="800" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="900" pageHeight="660" background="#ffffff" math="1" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <object id="title" label="&lt;b&gt;ppc_pi&lt;/b&gt; — P and Q PI at the POI with anti-windup (equations inside the DAE)" pydae="pydae.bps.ppcs.ppc_pi.ppc_pi" kind='ppcs entry, type: "ppc_pi"' description="Builder ppc_pi(dae, data, name, backend): states xi_pi_p/q_&lt;name&gt;, algebraic p/q_cmd_&lt;name&gt;; promotes p/q_s_ppc_&lt;conv&gt; of every pvs/bess converter" tooltip='pydae: pydae.bps.ppcs.ppc_pi.ppc_pi&#10;kind: ppcs entry, type: "ppc_pi"&#10;Builder ppc_pi(dae, data, name, backend): states xi_pi_p/q_&lt;name&gt;, algebraic p/q_cmd_&lt;name&gt;; promotes p/q_s_ppc_&lt;conv&gt; of every pvs/bess converter'>
+          <mxCell parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=14;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="5" width="880" height="28" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_ref" label="\(p^*\)" pydae="p_poi_ref_&lt;name&gt;" kind="Input (u_ini, u_run)" default="0.8" units="pu" description="POI P setpoint, plant base P_b = ΣS_n of the controlled converters" tooltip="pydae: p_poi_ref_&lt;name&gt;&#10;kind: Input (u_ini, u_run)&#10;default: 0.8 pu&#10;POI P setpoint, plant base P_b = ΣS_n of the controlled converters">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="130" width="45" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_s1" label="\(\Sigma\)" >
+          <mxCell parent="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#ffffff;strokeColor=#000000;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="95" y="130" width="30" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_e1" label="+" >
+          <mxCell parent="1" source="p_ref" target="p_s1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_line" label="\(p_{line}\)" pydae="p_line_pu_&lt;poi_line&gt;" kind="Algebraic (line monitor; needs monitor: true)" units="pu" description="POI line flow, system base S_base" tooltip="pydae: p_line_pu_&lt;poi_line&gt;&#10;kind: Algebraic (line monitor; needs monitor: true)&#10;POI line flow, system base S_base">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="205" width="60" height="28" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_scale" label="\(\dfrac{\sigma\,S_{base}}{P_b}\)" pydae="poi_sign" kind="Setting (hjson)" default="−1" units="-" description="p_poi = σ·p_line·S_base/ΣS_n (h_dict output p_poi_&lt;name&gt;, plant base); σ = +1 if the line flow is positive when the plant exports" tooltip="pydae: poi_sign&#10;kind: Setting (hjson)&#10;default: −1&#10;p_poi = σ·p_line·S_base/ΣS_n (h_dict output p_poi_&lt;name&gt;, plant base); σ = +1 if the line flow is positive when the plant exports">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="80" y="198" width="60" height="42" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_e2" label="" >
+          <mxCell parent="1" source="p_line" target="p_scale" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_e3" label="−" pydae="p_poi_&lt;name&gt;" kind="h_dict output" units="pu" description="Measured POI flow, plant base" tooltip="pydae: p_poi_&lt;name&gt;&#10;kind: h_dict output&#10;Measured POI flow, plant base">
+          <mxCell parent="1" source="p_scale" target="p_s1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_kp" label="\(K_{pp}\)" pydae="K_pp_&lt;name&gt;" kind="Parameter (model variable, settable at runtime)" default="0.1" units="pu/pu" description="P proportional gain" tooltip="pydae: K_pp_&lt;name&gt;&#10;kind: Parameter (model variable, settable at runtime)&#10;default: 0.1 pu/pu&#10;P proportional gain">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="245" y="75" width="60" height="36" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_sa" label="\(\Sigma\)" >
+          <mxCell parent="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#ffffff;strokeColor=#000000;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="195" y="130" width="30" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_eps" label="\(\varepsilon_p\)" kind="Signal" units="pu" description="ε_p = p* − p_poi" tooltip="kind: Signal&#10;ε_p = p* − p_poi">
+          <mxCell parent="1" source="p_s1" target="p_sa" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_e4" label="" >
+          <mxCell parent="1" source="p_s1" target="p_kp" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry">
+              <Array as="points">
+                <mxPoint x="165" y="145" />
+                <mxPoint x="165" y="93" />
+              </Array>
+            </mxGeometry>
+          </mxCell>
+        </object>
+        <object id="p_ki" label="\(\dfrac{K_{pi}}{s}\)" pydae="K_pi_&lt;name&gt;, xi_pi_p_&lt;name&gt;" kind="Parameter (model variable, settable at runtime) + Dynamic State" default="2.0 (5 in ppc_pi.hjson)" units="pu/(pu·s)" description="Integral path; state xi_pi_p_&lt;name&gt; with dξ/dt = ε + K_aw (cmd − u), seeded p_poi_ref/K_pi at ini()" tooltip="pydae: K_pi_&lt;name&gt;, xi_pi_p_&lt;name&gt;&#10;kind: Parameter (model variable, settable at runtime) + Dynamic State&#10;default: 2.0 (5 in ppc_pi.hjson) pu/(pu·s)&#10;Integral path; state xi_pi_p_&lt;name&gt; with dξ/dt = ε + K_aw (cmd − u), seeded p_poi_ref/K_pi at ini()">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="250" y="125" width="70" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_e5" label="" >
+          <mxCell parent="1" source="p_sa" target="p_ki" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_s2" label="\(\Sigma\)" >
+          <mxCell parent="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#ffffff;strokeColor=#000000;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="400" y="130" width="30" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_e6" label="+" >
+          <mxCell parent="1" source="p_ki" target="p_s2" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_e7" label="+" >
+          <mxCell parent="1" source="p_kp" target="p_s2" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry">
+              <Array as="points">
+                <mxPoint x="415" y="93" />
+              </Array>
+            </mxGeometry>
+          </mxCell>
+        </object>
+        <object id="p_sat" label="\(\mathrm{sat}_{[p_{min},\,p_{max}]}\)" pydae="p_max_&lt;name&gt;, p_min_&lt;name&gt;" kind="Parameter (model variable, settable at runtime)" default="1.0 / 0.0" units="pu" description="Command limit; output p_cmd_&lt;name&gt;" tooltip="pydae: p_max_&lt;name&gt;, p_min_&lt;name&gt;&#10;kind: Parameter (model variable, settable at runtime)&#10;default: 1.0 / 0.0 pu&#10;Command limit; output p_cmd_&lt;name&gt;">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="470" y="125" width="100" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_u" label="\(u_p\)" pydae="p_pi_&lt;name&gt;" kind="h_dict output" units="pu" description="PI output before the limit" tooltip="pydae: p_pi_&lt;name&gt;&#10;kind: h_dict output&#10;PI output before the limit">
+          <mxCell parent="1" source="p_s2" target="p_sat" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_sd" label="\(\Sigma\)" >
+          <mxCell parent="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#ffffff;strokeColor=#000000;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="505" y="210" width="30" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_aw1" label="+" >
+          <mxCell parent="1" source="p_sat" target="p_sd" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=0;strokeColor=#b85450;fontColor=#b85450;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_aw2" label="−" >
+          <mxCell parent="1" source="p_s2" target="p_sd" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=0;strokeColor=#b85450;fontColor=#b85450;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_kaw" label="\(K_{aw}\)" pydae="K_aw_&lt;name&gt;" kind="Parameter (model variable, settable at runtime) (shared by both loops)" default="1.0" units="-" description="Back-calculation gain: (cmd − u) is fed back to the integrator input; u returns to the limit at K_i·K_aw 1/s. 0 disables the anti-windup" tooltip="pydae: K_aw_&lt;name&gt;&#10;kind: Parameter (model variable, settable at runtime) (shared by both loops)&#10;default: 1.0&#10;Back-calculation gain: (cmd − u) is fed back to the integrator input; u returns to the limit at K_i·K_aw 1/s. 0 disables the anti-windup">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="330" y="260" width="50" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_aw3" label="" >
+          <mxCell parent="1" source="p_sd" target="p_kaw" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=0;strokeColor=#b85450;fontColor=#b85450;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_aw4" label="+" >
+          <mxCell parent="1" source="p_kaw" target="p_sa" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=0;strokeColor=#b85450;fontColor=#b85450;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_ref" label="\(q^*\)" pydae="q_poi_ref_&lt;name&gt;" kind="Input (u_ini, u_run)" default="0.0" units="pu" description="POI Q setpoint, plant base P_b = ΣS_n of the controlled converters" tooltip="pydae: q_poi_ref_&lt;name&gt;&#10;kind: Input (u_ini, u_run)&#10;default: 0.0 pu&#10;POI Q setpoint, plant base P_b = ΣS_n of the controlled converters">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="400" width="45" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_s1" label="\(\Sigma\)" >
+          <mxCell parent="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#ffffff;strokeColor=#000000;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="95" y="400" width="30" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_e1" label="+" >
+          <mxCell parent="1" source="q_ref" target="q_s1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_line" label="\(q_{line}\)" pydae="q_line_pu_&lt;poi_line&gt;" kind="Algebraic (line monitor; needs monitor: true)" units="pu" description="POI line flow, system base S_base" tooltip="pydae: q_line_pu_&lt;poi_line&gt;&#10;kind: Algebraic (line monitor; needs monitor: true)&#10;POI line flow, system base S_base">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="475" width="60" height="28" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_scale" label="\(\dfrac{\sigma\,S_{base}}{P_b}\)" pydae="poi_sign" kind="Setting (hjson)" default="−1" units="-" description="q_poi = σ·q_line·S_base/ΣS_n (h_dict output q_poi_&lt;name&gt;, plant base); σ = +1 if the line flow is positive when the plant exports" tooltip="pydae: poi_sign&#10;kind: Setting (hjson)&#10;default: −1&#10;q_poi = σ·q_line·S_base/ΣS_n (h_dict output q_poi_&lt;name&gt;, plant base); σ = +1 if the line flow is positive when the plant exports">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="80" y="468" width="60" height="42" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_e2" label="" >
+          <mxCell parent="1" source="q_line" target="q_scale" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_e3" label="−" pydae="q_poi_&lt;name&gt;" kind="h_dict output" units="pu" description="Measured POI flow, plant base" tooltip="pydae: q_poi_&lt;name&gt;&#10;kind: h_dict output&#10;Measured POI flow, plant base">
+          <mxCell parent="1" source="q_scale" target="q_s1" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_kp" label="\(K_{qp}\)" pydae="K_qp_&lt;name&gt;" kind="Parameter (model variable, settable at runtime)" default="0.1" units="pu/pu" description="Q proportional gain" tooltip="pydae: K_qp_&lt;name&gt;&#10;kind: Parameter (model variable, settable at runtime)&#10;default: 0.1 pu/pu&#10;Q proportional gain">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="245" y="345" width="60" height="36" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_sa" label="\(\Sigma\)" >
+          <mxCell parent="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#ffffff;strokeColor=#000000;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="195" y="400" width="30" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_eps" label="\(\varepsilon_q\)" kind="Signal" units="pu" description="ε_q = q* − q_poi" tooltip="kind: Signal&#10;ε_q = q* − q_poi">
+          <mxCell parent="1" source="q_s1" target="q_sa" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_e4" label="" >
+          <mxCell parent="1" source="q_s1" target="q_kp" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry">
+              <Array as="points">
+                <mxPoint x="165" y="415" />
+                <mxPoint x="165" y="363" />
+              </Array>
+            </mxGeometry>
+          </mxCell>
+        </object>
+        <object id="q_ki" label="\(\dfrac{K_{qi}}{s}\)" pydae="K_qi_&lt;name&gt;, xi_pi_q_&lt;name&gt;" kind="Parameter (model variable, settable at runtime) + Dynamic State" default="2.0 (5 in ppc_pi.hjson)" units="pu/(pu·s)" description="Integral path; state xi_pi_q_&lt;name&gt; with dξ/dt = ε + K_aw (cmd − u), seeded q_poi_ref/K_qi at ini()" tooltip="pydae: K_qi_&lt;name&gt;, xi_pi_q_&lt;name&gt;&#10;kind: Parameter (model variable, settable at runtime) + Dynamic State&#10;default: 2.0 (5 in ppc_pi.hjson) pu/(pu·s)&#10;Integral path; state xi_pi_q_&lt;name&gt; with dξ/dt = ε + K_aw (cmd − u), seeded q_poi_ref/K_qi at ini()">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="250" y="395" width="70" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_e5" label="" >
+          <mxCell parent="1" source="q_sa" target="q_ki" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_s2" label="\(\Sigma\)" >
+          <mxCell parent="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#ffffff;strokeColor=#000000;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="400" y="400" width="30" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_e6" label="+" >
+          <mxCell parent="1" source="q_ki" target="q_s2" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_e7" label="+" >
+          <mxCell parent="1" source="q_kp" target="q_s2" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry">
+              <Array as="points">
+                <mxPoint x="415" y="363" />
+              </Array>
+            </mxGeometry>
+          </mxCell>
+        </object>
+        <object id="q_sat" label="\(\mathrm{sat}_{[q_{min},\,q_{max}]}\)" pydae="q_max_&lt;name&gt;, q_min_&lt;name&gt;" kind="Parameter (model variable, settable at runtime)" default="0.6 / −0.6" units="pu" description="Command limit; output q_cmd_&lt;name&gt;" tooltip="pydae: q_max_&lt;name&gt;, q_min_&lt;name&gt;&#10;kind: Parameter (model variable, settable at runtime)&#10;default: 0.6 / −0.6 pu&#10;Command limit; output q_cmd_&lt;name&gt;">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="470" y="395" width="100" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_u" label="\(u_q\)" pydae="q_pi_&lt;name&gt;" kind="h_dict output" units="pu" description="PI output before the limit" tooltip="pydae: q_pi_&lt;name&gt;&#10;kind: h_dict output&#10;PI output before the limit">
+          <mxCell parent="1" source="q_s2" target="q_sat" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_sd" label="\(\Sigma\)" >
+          <mxCell parent="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#ffffff;strokeColor=#000000;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="505" y="480" width="30" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_aw1" label="+" >
+          <mxCell parent="1" source="q_sat" target="q_sd" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=0;strokeColor=#b85450;fontColor=#b85450;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_aw2" label="−" >
+          <mxCell parent="1" source="q_s2" target="q_sd" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=0;strokeColor=#b85450;fontColor=#b85450;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_kaw" label="\(K_{aw}\)" pydae="K_aw_&lt;name&gt;" kind="Parameter (model variable, settable at runtime) (shared by both loops)" default="1.0" units="-" description="Back-calculation gain: (cmd − u) is fed back to the integrator input; u returns to the limit at K_i·K_aw 1/s. 0 disables the anti-windup" tooltip="pydae: K_aw_&lt;name&gt;&#10;kind: Parameter (model variable, settable at runtime) (shared by both loops)&#10;default: 1.0&#10;Back-calculation gain: (cmd − u) is fed back to the integrator input; u returns to the limit at K_i·K_aw 1/s. 0 disables the anti-windup">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="330" y="530" width="50" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_aw3" label="" >
+          <mxCell parent="1" source="q_sd" target="q_kaw" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=0;strokeColor=#b85450;fontColor=#b85450;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_aw4" label="+" >
+          <mxCell parent="1" source="q_kaw" target="q_sa" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=0;strokeColor=#b85450;fontColor=#b85450;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="conv" label="converters \(i = 1\ldots N\)&lt;br&gt;pvs / bess&lt;br&gt;\(p_{s,ppc,i} = p_{cmd}\)&lt;br&gt;\(q_{s,ppc,i} = q_{cmd}\)" pydae="pvs + bess" kind="hjson lists of converter names (at least one)" description="Every converter gets the same command, pu of its own rating; its p/q_s_ppc_&lt;conv&gt; is promoted from input to algebraic. Plant base P_b = Σ S_n_&lt;conv&gt;" tooltip="pydae: pvs + bess&#10;kind: hjson lists of converter names (at least one)&#10;Every converter gets the same command, pu of its own rating; its p/q_s_ppc_&lt;conv&gt; is promoted from input to algebraic. Plant base P_b = Σ S_n_&lt;conv&gt;">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="650" y="245" width="160" height="100" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_cmd" label="\(p_{cmd}\)" pydae="p_cmd_&lt;name&gt;" kind="Algebraic, also h_dict output" units="pu" description="Limited P command → p_s_ppc_&lt;conv&gt;" tooltip="pydae: p_cmd_&lt;name&gt;&#10;kind: Algebraic, also h_dict output&#10;Limited P command → p_s_ppc_&lt;conv&gt;">
+          <mxCell parent="1" source="p_sat" target="conv" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_cmd" label="\(q_{cmd}\)" pydae="q_cmd_&lt;name&gt;" kind="Algebraic, also h_dict output" units="pu" description="Limited Q command → q_s_ppc_&lt;conv&gt;" tooltip="pydae: q_cmd_&lt;name&gt;&#10;kind: Algebraic, also h_dict output&#10;Limited Q command → q_s_ppc_&lt;conv&gt;">
+          <mxCell parent="1" source="q_sat" target="conv" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="legend" label='&lt;b&gt;Symbols&lt;/b&gt; · \(p^*, q^*\): p/q_poi_ref_&amp;lt;name&amp;gt; · \(p_{line}, q_{line}\): p/q_line_pu_&amp;lt;poi_line&amp;gt; · \(P_b = \sum S_n\) of the converters (plant base) · \(\sigma\): poi_sign&lt;br&gt;\(u\): PI output before the limit (p/q_pi_&amp;lt;name&amp;gt;) · \(p_{cmd}, q_{cmd}\): limited command (p/q_cmd_&amp;lt;name&amp;gt;) · &lt;span style="color:#b85450"&gt;red path&lt;/span&gt;: back-calculation anti-windup \(\dot\xi = \varepsilon + K_{aw}(cmd - u)\)&lt;br&gt;&lt;i&gt;Hover a block for its pydae name, default and description.&lt;/i&gt;' >
+          <mxCell parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=11;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="580" width="880" height="70" as="geometry" />
+          </mxCell>
+        </object>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

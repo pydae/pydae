@@ -730,10 +730,11 @@ class BpsBuilder:
             add_wecs(self)
         if 'weccs' in self.data:
             add_weccs(self)
-        if 'ppcs' in self.data:
-            add_ppcs(self)
         if 'pvs' in  self.data:
             add_pvs(self)
+        # after pvs: plant controllers drive the converters' p_s_ppc / q_s_ppc
+        if 'ppcs' in self.data:
+            add_ppcs(self)
         if 'loads' in  self.data:
             add_loads(self)
         if 'pods' in  self.data:
@@ -795,7 +796,6 @@ class BpsBuilder:
                          'h_dict': self.dae['h_dict'],
                          'xy_0_dict': self.dae['xy_0_dict'],
                          'faults': self.fault_targets,
-                         'sppc': self.dae.get('sppc', {}),
                          'discrete': self.dae.get('discrete', {})}
         if self.testing:
             self.sys_dict.update({'testing':True})

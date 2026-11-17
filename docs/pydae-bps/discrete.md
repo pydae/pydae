@@ -160,11 +160,12 @@ def make_discrete_controller(model, **kwargs):
     return MyController(devices, **kwargs) if devices else None
 ```
 
-Two concrete controllers ship in the tree, discovered via
-`DEFAULT_DISCRETE_MODULES`: the `"low"` FRT relay
-({class}`~pydae.bps.utils.frt.VrtController`, every step) and the `"high"`
-open-loop plant dispatcher {class}`~pydae.bps.ppcs.sppc.SppcController` (~200 ms),
-which broadcasts `p_poi_ref`/`q_poi_ref` to each converter's `p_s_ppc`/`q_s_ppc`.
+The FRT relay ({class}`~pydae.bps.utils.frt.VrtController`, every step) ships
+in `DEFAULT_DISCRETE_MODULES`. Device-level controllers use the family path
+instead (`FAMILY_MODULES`): `pvs` and `ppcs`. In the `ppcs` family, the
+open-loop plant dispatcher {class}`~pydae.bps.ppcs.sppc_d.SppcD` (`type: "sppc_d"`)
+broadcasts `p_poi_ref`/`q_poi_ref` to each converter's `p_s_ppc`/`q_s_ppc` every
+`Ts` (default 0.2 s), frozen while the regulated bus voltage is below `freeze_v`.
 
 ## Python API
 

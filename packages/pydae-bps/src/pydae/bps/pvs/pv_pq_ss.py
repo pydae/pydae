@@ -227,7 +227,14 @@ def pv_pq_ss(grid, name, bus_name, data_dict):
             return [mat[i, 0] for i in range(mat.shape[0])]
         return list(mat)
 
-    p_s_ppc_d = p_s_ppc
+    # 7a. P reference: the plant command plus, if a 'pfr' function is nested in
+    # this entry, its frequency response (measured at this converter's bus)
+    p_s_in = p_s_ppc
+    if "pfr" in data_dict:
+        from pydae.bps.pfrs.pfrs import add_pfr
+        p_s_in = p_s_ppc + add_pfr(grid.dae, data_dict["pfr"], name, backend, default_bus=bus_name)
+
+    p_s_ppc_d = p_s_in
     q_s_ppc_d = q_s_ppc
 
     if "A_pq" in data_dict:
@@ -237,9 +244,9 @@ def pv_pq_ss(grid, name, bus_name, data_dict):
         D_pq = np.array(data_dict["D_pq"])
 
         sys_pq = ss_num2sym(f"pq_{name}", A_pq, B_pq, C_pq, D_pq, backend=backend)
-        sys_pq["dx"] = _replace(sys_pq["dx"], sys_pq["u"][0, 0], p_s_ppc)
+        sys_pq["dx"] = _replace(sys_pq["dx"], sys_pq["u"][0, 0], p_s_in)
         sys_pq["dx"] = _replace(sys_pq["dx"], sys_pq["u"][1, 0], q_s_ppc)
-        sys_pq["z_evaluated"] = _replace(sys_pq["z_evaluated"], sys_pq["u"][0, 0], p_s_ppc)
+        sys_pq["z_evaluated"] = _replace(sys_pq["z_evaluated"], sys_pq["u"][0, 0], p_s_in)
         sys_pq["z_evaluated"] = _replace(sys_pq["z_evaluated"], sys_pq["u"][1, 0], q_s_ppc)
 
         p_s_ppc_d = sys_pq["z_evaluated"][0, 0]
@@ -256,8 +263,8 @@ def pv_pq_ss(grid, name, bus_name, data_dict):
         D_p = np.array(data_dict["D_p"])
 
         sys_p = ss_num2sym(f"p_{name}", A_p, B_p, C_p, D_p, backend=backend)
-        sys_p["dx"] = _replace(sys_p["dx"], sys_p["u"][0, 0], p_s_ppc)
-        sys_p["z_evaluated"] = _replace(sys_p["z_evaluated"], sys_p["u"][0, 0], p_s_ppc)
+        sys_p["dx"] = _replace(sys_p["dx"], sys_p["u"][0, 0], p_s_in)
+        sys_p["z_evaluated"] = _replace(sys_p["z_evaluated"], sys_p["u"][0, 0], p_s_in)
 
         p_s_ppc_d = sys_p["z_evaluated"][0, 0]
 

@@ -91,13 +91,19 @@ _EPS = 1e-9
 # module here (or use register_discrete) to extend coverage.
 DEFAULT_DISCRETE_MODULES: List[str] = [
     "pydae.bps.utils.frt",
-    "pydae.bps.ppcs.sppc",
 ]
 
 # Device family -> module exposing ``make_discrete(model, entries, **defaults)``,
 # the family orchestrator for the ``sys_dict['discrete'][family]`` entries.
+# Families are stepped in this order (later registrations, e.g. pydae-pro's
+# ``ppcs_pro``, go last): measurements first, then the grid-support functions
+# (pfrs, qvs), so whatever reads a value in the same step gets the fresh one.
 FAMILY_MODULES: Dict[str, str] = {
+    "measurements": "pydae.bps.measurements.measurements_discrete",
+    "pfrs": "pydae.bps.pfrs.pfrs_discrete",
+    "qvs": "pydae.bps.qvs.qvs_discrete",
     "pvs": "pydae.bps.pvs.pvs_discrete",
+    "ppcs": "pydae.bps.ppcs.ppcs_discrete",
 }
 
 
@@ -205,9 +211,10 @@ class DiscreteOrchestrator:
         settings override.
         """
         families: Dict[str, Any] = {}
-        for family, entries in discrete_metadata(model).items():
-            modpath = FAMILY_MODULES.get(family)
-            if modpath is None:
+        declared = discrete_metadata(model)
+        for family, modpath in FAMILY_MODULES.items():      # step order, see FAMILY_MODULES
+            entries = declared.get(family)
+            if not entries:
                 continue
             fam = importlib.import_module(modpath).make_discrete(
                 model, entries, **factory_kwargs)
