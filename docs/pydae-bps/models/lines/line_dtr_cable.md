@@ -4,7 +4,8 @@
 
 ## Model description
 
-Dynamic Thermal Rating for **underground cables** — IEC 60853 two-node model.
+Dynamic Thermal Rating for **underground cables** — IEC 60853 two-node model,
+or an n-stage Cauer ladder when two nodes are not enough.
 
 This is the buried-cable counterpart of the overhead IEEE-738 model in
 :mod:`pydae.bps.lines.line_dtr`. A cable is not air-cooled: heat is *conducted*
@@ -44,6 +45,57 @@ the network current and the soil temperature remain symbolic.
 
 Selected by ``dtr: {model: "cable", ...}`` (or a ``dtr_codes`` entry whose
 ``model`` is ``"cable"``) on a ``lines[]`` entry.
+
+n-stage ladder form
+-------------------
+Two nodes cannot span the insulation and the soil at once. Their time constants
+here are ~2 min and ~1.5 days, and a daily load cycle falls straight into the
+gap between them: on the CIGRE MV benchmark the two-node model reproduces the
+steady state exactly but **under-predicts the daily conductor swing by about
+2x**, which under-predicts the peak — the unsafe direction for a rating study.
+
+Supplying ``R`` and ``C`` as lists instead of ``T1/T4/Q1/Q2`` builds an
+n-stage Cauer ladder, which fixes that::
+
+    dtr: {model: "cable", R: [0.070, 0.478, 0.409, 0.561, 0.099],
+                          C: [5.1e2, 9.5e2, 8.6e4, 9.4e5, 3.4e7],
+                          lambda1: 0.4822, t_soil: 18.94, ...}
+
+Network (per unit length)::
+
+    W_tot --+--[R1]--+--[R2]--+-- ... --+--[R_{n-1}]--+--[Rn]--+
+            |        |        |         |             |        |
+           C1       C2       C3        ...           Cn        |
+            |        |        |         |             |        |
+            +--------+--------+---------+-------------+--------+  theta_soil
+
+    theta_1 = conductor temperature (state, named t_conductor_{line})
+    theta_i = i-th ladder node       (state, named t_ladder_{i}_{line})
+    W_tot   = (1 + lambda1)*W_c + W_d   total loss, injected at node 1
+
+State equations::
+
+    C1 dtheta_1/dt = W_tot                        - (theta_1-theta_2)/R1
+    Ci dtheta_i/dt = (theta_{i-1}-theta_i)/R_{i-1} - (theta_i-theta_{i+1})/Ri
+    Cn dtheta_n/dt = (theta_{n-1}-theta_n)/R_{n-1} - (theta_n-theta_soil)/Rn
+
+``sum(R)`` is the steady conductor-to-soil thermal resistance per unit of total
+loss, so the DC behaviour is set by the R list alone.
+
+Note the one modelling difference from the two-node form: the ladder takes the
+**total** loss at node 1, rather than splitting W_c into the conductor and
+lambda1*W_c into the sheath. That is not an approximation being added — it is
+where the R/C values come from. :func:`pydae.bps.lines.cable_fem.identify_ladder`
+drives the finite-element model with the real spatial loss distribution (W_c in
+the conductor, W_s at the screen) and reduces the result, so the identified
+R and C already carry the split. Re-injecting it here would double-count it.
+
+``R``/``C`` and ``T1``/``T4``/``Q1``/``Q2``/``p`` are mutually exclusive; giving
+both raises, rather than silently honouring one and dropping the other.
+
+:mod:`pydae.bps.lines.cable_fem` derives either form from a 2D finite-element
+solution of the real cable geometry — see its ``TwoNodeFit.as_dtr()`` and
+``ladder_dtr()``.
 
 .. note::
    The soil capacitance ``Q_soil`` is lumped over a finite shell of outer
@@ -95,6 +147,8 @@ section of the network JSON (see [Overview](../../overview.md)).
 | $Q_1$ | `Q1` |  | J/(m·K) | Conductor-node thermal capacitance |
 | $Q_2$ | `Q2` |  | J/(m·K) | External-node thermal capacitance |
 | $p$ | `p_vw` |  | - | Van Wormer capacitance-split factor |
+| $R_i$ | `R1..Rn` |  | K·m/W | Cauer ladder series thermal resistances, cable outwards — selects the n-stage form |
+| $C_i$ | `C1..Cn` |  | J/(m·K) | Cauer ladder shunt thermal capacitances, cable outwards — selects the n-stage form |
 
 ### Inputs
 
@@ -107,7 +161,8 @@ section of the network JSON (see [Overview](../../overview.md)).
 | Symbol | Variable | Default | Units | Description |
 |---|---|---|---|---|
 | $T_{cond}$ | `t_conductor` |  | °C | Conductor temperature |
-| $T_{sheath}$ | `t_sheath` |  | °C | External/sheath-region temperature |
+| $T_{sheath}$ | `t_sheath` |  | °C | External/sheath-region temperature (two-node form only) |
+| $T_{i}$ | `t_ladder_{i}` |  | °C | i-th ladder node temperature, i = 2..n (n-stage form only) |
 
 ### Outputs
 

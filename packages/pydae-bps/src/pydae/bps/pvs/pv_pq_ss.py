@@ -227,7 +227,14 @@ def pv_pq_ss(grid, name, bus_name, data_dict):
             return [mat[i, 0] for i in range(mat.shape[0])]
         return list(mat)
 
-    p_s_ppc_d = p_s_ppc
+    # 7a. P reference: the plant command plus, if a 'pfr' function is nested in
+    # this entry, its frequency response (measured at this converter's bus)
+    p_s_in = p_s_ppc
+    if "pfr" in data_dict:
+        from pydae.bps.pfrs.pfrs import add_pfr
+        p_s_in = p_s_ppc + add_pfr(grid.dae, data_dict["pfr"], name, backend, default_bus=bus_name)
+
+    p_s_ppc_d = p_s_in
     q_s_ppc_d = q_s_ppc
 
     if "A_pq" in data_dict:
@@ -237,9 +244,9 @@ def pv_pq_ss(grid, name, bus_name, data_dict):
         D_pq = np.array(data_dict["D_pq"])
 
         sys_pq = ss_num2sym(f"pq_{name}", A_pq, B_pq, C_pq, D_pq, backend=backend)
-        sys_pq["dx"] = _replace(sys_pq["dx"], sys_pq["u"][0, 0], p_s_ppc)
+        sys_pq["dx"] = _replace(sys_pq["dx"], sys_pq["u"][0, 0], p_s_in)
         sys_pq["dx"] = _replace(sys_pq["dx"], sys_pq["u"][1, 0], q_s_ppc)
-        sys_pq["z_evaluated"] = _replace(sys_pq["z_evaluated"], sys_pq["u"][0, 0], p_s_ppc)
+        sys_pq["z_evaluated"] = _replace(sys_pq["z_evaluated"], sys_pq["u"][0, 0], p_s_in)
         sys_pq["z_evaluated"] = _replace(sys_pq["z_evaluated"], sys_pq["u"][1, 0], q_s_ppc)
 
         p_s_ppc_d = sys_pq["z_evaluated"][0, 0]
@@ -256,8 +263,8 @@ def pv_pq_ss(grid, name, bus_name, data_dict):
         D_p = np.array(data_dict["D_p"])
 
         sys_p = ss_num2sym(f"p_{name}", A_p, B_p, C_p, D_p, backend=backend)
-        sys_p["dx"] = _replace(sys_p["dx"], sys_p["u"][0, 0], p_s_ppc)
-        sys_p["z_evaluated"] = _replace(sys_p["z_evaluated"], sys_p["u"][0, 0], p_s_ppc)
+        sys_p["dx"] = _replace(sys_p["dx"], sys_p["u"][0, 0], p_s_in)
+        sys_p["z_evaluated"] = _replace(sys_p["z_evaluated"], sys_p["u"][0, 0], p_s_in)
 
         p_s_ppc_d = sys_p["z_evaluated"][0, 0]
 
@@ -367,6 +374,13 @@ def pv_pq_ss(grid, name, bus_name, data_dict):
     grid.dae["h_dict"].update({f"i_mod_sat_{name}": i_mod_sat})
     grid.dae["h_dict"].update({f"q_s_ppc_droop_{name}": q_s_ppc_droop})
 
+    # 19. Discrete-domain declaration: read back by the discrete orchestrator
+    # (pydae.bps.discrete) to build this device's PvPqSsDiscrete. ``frt`` is the
+    # per-device grid-code block from the hjson, e.g. {law: "ted749", K_1: 3}.
+    grid.dae.setdefault("discrete", {}).setdefault("pvs", []).append(
+        {"type": "pv_pq_ss", "name": name, "bus": bus_name,
+         "frt": dict(data_dict.get("frt", {}))})
+
     p_W = p_s * S_n
     q_var = q_s * S_n
 
@@ -382,8 +396,60 @@ def pv_pq_ss(grid, name, bus_name, data_dict):
 # in pydae.bps.utils.frt and re-exported here (and by bess_pq_ss). Import from
 # either model, or from pydae.bps.utils.frt directly.
 from pydae.bps.utils.frt import (  # noqa: E402,F401  (re-export)
-    iq_po123, vrt, VrtController, make_discrete_controller,
+    VrtController,
+    iq_po123,
+    make_discrete_controller,
+    make_relay,
+    vrt,
 )
+
+
+class PvPqSsDiscrete:
+    """Discrete-domain part of ONE ``pv_pq_ss`` inverter.
+
+    Built by the pvs family orchestrator (:mod:`pydae.bps.pvs.pvs_discrete`)
+    from the device's declaration in ``sys_dict['discrete']['pvs']``. Today its
+    only discrete mode is fault ride-through: it owns one FRT relay whose grid
+    code comes from the device's own ``frt`` hjson block::
+
+        pvs: [{type: "pv_pq_ss", bus: "2", frt: {law: "ted749", K_1: 3.0}}]
+
+    ``law`` is ``"po123"`` or ``"ted749"``; the remaining keys are that relay's
+    tunables. Without a ``frt`` block (or without ``law`` in it) the
+    orchestrator-wide default is used (``DiscreteOrchestrator.from_model(model,
+    law=...)``, itself defaulting to ``"po123"``). Orchestrator-wide tunables
+    apply only to devices on the default law, since the two laws take
+    different parameters.
+    """
+    level = "low"      # local fast control: every solver step
+
+    def __init__(self, name, bus, frt=None, law="po123", **defaults):
+        cfg = dict(frt or {})
+        dev_law = cfg.pop("law", law)
+        params = {**defaults, **cfg} if dev_law == law else cfg
+        self.name, self.bus, self.law = name, bus, dev_law
+        self.relay = make_relay(dev_law, [name], buses={name: bus}, **params)
+
+    def sync(self, model):
+        self.relay.sync(model)
+
+    def fault_response(self, gain=0.5):
+        """This device's FaultManager callback, following its own ``frt`` law."""
+        return self.relay.fault_response(gain=gain)
+
+    def step(self, model, t=None):
+        """Run the device's discrete part once; returns a small status report.
+
+        ``mode`` is the relay's latched decision (1 = LVRT, 0 = PQ) before the
+        rate limit; ``lvrt_ext`` is the ramped value actually sent to the model.
+        """
+        n = self.relay.step(model, t)
+        latch = getattr(self.relay, "target", None) or self.relay.active
+        return {"lvrt": bool(n),
+                "mode": float(latch[self.name]),
+                "lvrt_ext": self.relay.lvrt_level[self.name],
+                "i_sr_ref": self.relay.iq_level[self.name],
+                "i_sa_ref": getattr(self.relay, "ia_level", {}).get(self.name, 0.0)}
 
 
 # =============================================================================

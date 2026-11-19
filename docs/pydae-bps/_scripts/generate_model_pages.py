@@ -63,13 +63,19 @@ FAMILIES = {
                     "Ideal sources and GENAPE models."),
     "pssdesigner": ("PSS designer",
                     "Design helpers for power-system stabilizers."),
+    "pfrs":        ("Primary frequency response",
+                    "P–f droop functions nested in a plant controller or converter (continuous and sampled)."),
+    "qvs":         ("Q(V) characteristics",
+                    "Reactive power–voltage functions nested in a plant controller (continuous and sampled)."),
+    "measurements": ("Measurements",
+                    "Shared bus measurements: continuous PLL and voltage filter, discrete sliding-window PMU."),
 }
 
 # Always skip these files inside a family directory
 SKIP_FILES = {"__init__.py"}
 SKIP_PREFIXES = ("temp", "test_")
 SKIP_CONTAINS = ("_back",)
-SKIP_SUFFIXES = ("_dev.py", "_test.py")
+SKIP_SUFFIXES = ("_dev.py", "_test.py", "_discrete.py")   # *_discrete.py: family orchestrators, not models
 
 
 def is_family_dispatcher(family: str, filename: str) -> bool:

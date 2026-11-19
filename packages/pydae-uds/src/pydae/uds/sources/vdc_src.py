@@ -9,19 +9,16 @@ def vdc_src(grid,data):
     
     bus_name = data['bus']
     name = bus_name
-    
+    bk = grid.backend
 
     #### voltages:
-    v_hp, v_hn = sym.symbols(f'V_{name}_0_r,V_{name}_1_r', real=True)
-    v_hp_i, v_hn_i = sym.symbols(f'V_{name}_0_i,V_{name}_1_i', real=True)
-   
+    v_hp, v_hn = bk.symbols(f'V_{name}_0_r'), bk.symbols(f'V_{name}_1_r')
+    v_hp_i, v_hn_i = bk.symbols(f'V_{name}_0_i'), bk.symbols(f'V_{name}_1_i')
+
     ### HV-side
-    e_h,v_h,i_h,p_h = sym.symbols(f'e_h_{name},v_h_{name},i_h_{name},p_h_{name}',real=True)
-    R_h = sym.Symbol(f'R_h_{name}',real=True)
-    v_ref = sym.Symbol(f'v_ref_{name}',real=True)
-    m_h = sym.Symbol(f'm_h_{name}',real=True)
-    i_g = sym.Symbol(f'i_g_{name}',real=True) 
-    R_g = sym.Symbol(f'R_g_{name}',real=True)
+    R_h = bk.symbols(f'R_h_{name}')
+    v_ref = bk.symbols(f'v_ref_{name}')
+    R_g = bk.symbols(f'R_g_{name}')
 
     i_g = (v_hn + v_hp)/(2*R_g + R_h)
     v_og = i_g*R_g
@@ -48,7 +45,8 @@ def vdc_src(grid,data):
     grid.dae['params_dict'].update({f'R_g_{name}':3})   
     grid.dae['h_dict'].update({f'p_h_{name}':p_h})   
 
-    grid.omega_coi_denominator += 1e6
+    # a DC source has no AC frequency: no contribution to the centre of inertia (it added
+    # 1e6 to the denominator only, which pulled omega_coi towards 0)
 
 def development():
     v_hp, v_hn, v_ref = sym.symbols(f'v_hp,v_hn,v_ref', real=True)

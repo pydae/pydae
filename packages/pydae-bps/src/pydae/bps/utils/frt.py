@@ -42,8 +42,35 @@ def _ramp(cur, tgt, rate):
     return min(tgt, cur + rate) if tgt > cur else max(tgt, cur - rate)
 
 
+def _blend_refs(armed, mode_level, refs, targets, rate):
+    r"""Update the ride-through current references around a mode transition.
+
+    The converter blends its two current sources with the ramped mode,
+    ``i = (1 - lvrt_ext) i_pq + lvrt_ext i_ref``. If ``lvrt_ext`` and ``i_ref``
+    ramp to zero together the product falls quadratically and the delivered
+    current dips -- by 22 % at the midpoint of a three-step release -- although
+    neither source changed. Hence:
+
+    * armed: the references track their targets at ``rate`` (the callers seed
+      them with the current the converter carries when the relay arms, so the
+      blend starts continuous instead of from zero);
+    * leaving (not ``armed``, ``lvrt_ext > 0``): they are **held** while
+      ``lvrt_ext`` alone fades them out, and only then reset to zero.
+
+    ``refs`` and ``targets`` are equal-length lists; returns the new ``refs``.
+    ``rate`` ``None`` means no rate limit.
+    """
+    if armed:
+        if rate is None:
+            return list(targets)
+        return [_ramp(r, g, rate) for r, g in zip(refs, targets)]
+    if mode_level <= 0.0:
+        return [0.0] * len(refs)
+    return list(refs)
+
+
 def vrt(model, target, level, iq_level, v_enter=0.85, v_exit=0.9,
-        rate=0.2, iq_rate=0.2, iq_curve=iq_po123, verbose=False):
+        rate=0.2, iq_rate=0.2, iq_curve=iq_po123, verbose=False, buses=None):
     """Discrete grid-code fault-ride-through relay driving the PO 12.3 reactive
     current curve, with hysteresis and rate-limited commutation.
 
@@ -54,27 +81,36 @@ def vrt(model, target, level, iq_level, v_enter=0.85, v_exit=0.9,
     reference tracks the voltage-dependent curve ``iq_curve(V)`` -- more support
     for deeper dips, self-limiting near the dead band so it cannot overvolt.
 
-    Both the mode (``lvrt_ext``) and the reactive reference (``i_sr_ref``) are
-    rate-limited toward their targets so the commutation and the current change
-    span several steps -- an abrupt step would jump the terminal voltage across
+    The mode (``lvrt_ext``) is rate-limited toward its target so the commutation
+    spans several steps -- an abrupt step would jump the terminal voltage across
     the relay threshold in one shot, which a fixed-step integrator cannot cross.
+    The reactive reference (``i_sr_ref``) starts, on arming, from the reactive
+    current the converter carries, is rate-limited toward the curve while in
+    LVRT, and is held while leaving, so the mode ramp alone fades it out (see
+    :func:`_blend_refs`).
 
     ``target`` (latched mode), ``level`` (ramped lvrt_ext) and ``iq_level``
     (ramped i_sr_ref) are dicts keyed by converter bus, updated in place; seed
     them from the state FaultManager leaves after apply()/clear() so the relay
     and the fault continuation stay consistent. Returns the number of converters
-    in LVRT.
+    in LVRT. The dicts are keyed by converter *name*; ``buses`` maps a name to
+    the bus whose voltage it measures (default: the name itself).
     """
+    buses = buses or {}
     n_lvrt = 0
     for bus in target:
-        V = model.get_value(f'V_{bus}')
+        V = model.get_value(f'V_{buses.get(bus, bus)}')
         if V <= v_enter:               # dipped -> target LVRT
+            if not target[bus] and level[bus] <= 0.0 and V > 0.0:
+                # Fresh arming: start from the reactive current carried now.
+                iq_level[bus] = model.get_value(f'q_s_{bus}') / V
             target[bus] = 1.0
         elif V >= v_exit:              # recovered -> target PQ
             target[bus] = 0.0
         iq_tgt = iq_curve(V) if target[bus] else 0.0
         level[bus] = _ramp(level[bus], target[bus], rate)
-        iq_level[bus] = _ramp(iq_level[bus], iq_tgt, iq_rate)
+        iq_level[bus], = _blend_refs(target[bus] > 0.5, level[bus],
+                                     [iq_level[bus]], [iq_tgt], iq_rate)
         model.set_value(f'lvrt_ext_{bus}', level[bus])
         model.set_value(f'i_sr_ref_{bus}', iq_level[bus])
         model.set_value(f'i_sa_ref_{bus}', 0.0)
@@ -106,8 +142,9 @@ class VrtController:
     """
     def __init__(self, devices, v_enter=0.85, v_exit=0.9, rate=0.2,
                  iq_rate=0.2, iq_curve=iq_po123, verbose=False,
-                 level="low", period=None):
+                 level="low", period=None, buses=None):
         self.devices = list(devices)
+        self.buses = dict(buses) if buses else {}   # name -> measured bus
         self.v_enter = v_enter
         self.v_exit = v_exit
         self.rate = rate
@@ -133,12 +170,24 @@ class VrtController:
             self.target[bus] = round(self.lvrt_level[bus])
             self.iq_level[bus] = model.get_value(f'i_sr_ref_{bus}')
 
-    def step(self, model):
-        """Run the relay once; returns the number of converters in LVRT."""
+    def step(self, model, t=None):
+        """Run the relay once; returns the number of converters in LVRT.
+
+        ``t`` is accepted for interface parity with :class:`Ted749Controller`;
+        the PO 12.3 relay is rate-limited per call, so it does not use it.
+        """
         return vrt(model, self.target, self.lvrt_level, self.iq_level,
                    v_enter=self.v_enter, v_exit=self.v_exit, rate=self.rate,
                    iq_rate=self.iq_rate, iq_curve=self.iq_curve,
-                   verbose=self.verbose)
+                   verbose=self.verbose, buses=self.buses)
+
+    def fault_response(self, gain=0.5):
+        """The matching :class:`~pydae.bps.utils.faults.FaultManager` callback
+        (:func:`~pydae.bps.utils.faults.lvrt_response` with this relay's curve,
+        threshold, devices and buses)."""
+        from pydae.bps.utils.faults import lvrt_response
+        return lvrt_response(self.devices, v_lvrt=self.v_enter, iq=self.iq_curve,
+                             gain=gain, buses=self.buses)
 
 
 
@@ -215,8 +264,9 @@ class Ted749Controller:
     def __init__(self, devices, K_1=2.0, i_lim_up=0.9, i_lim_lo=-0.9,
                  V_min=0.85, V_max=1.15, dv_abrupt=0.1, t_hold=5.0,
                  t_max=30.0, i_max=1.0, t_r=0.03, verbose=False,
-                 level="low", period=None):
+                 level="low", period=None, buses=None):
         self.devices = list(devices)
+        self.buses = dict(buses) if buses else {}   # name -> measured bus
         self.K_1 = K_1
         self.i_lim_up = i_lim_up
         self.i_lim_lo = i_lim_lo
@@ -250,19 +300,21 @@ class Ted749Controller:
         voltage-oriented frame, so the pre-disturbance references are read off
         the injected powers without needing extra outputs.
         """
-        V = model.get_value(f'V_{bus}')
+        V = model.get_value(f'V_{self.buses.get(bus, bus)}')
         if V <= 0.0:
             return V, 0.0, 0.0
         return (V, model.get_value(f'q_s_{bus}') / V,
                 model.get_value(f'p_s_{bus}') / V)
 
-    def sync(self, model):
+    def sync(self, model, t=None):
         """Adopt the converter references currently set on the model.
 
         Call after a :class:`~pydae.bps.utils.faults.FaultManager` apply()/clear()
         so the relay resumes from the continuation's operating point instead of
         stepping away from it.
         """
+        if t is None:
+            t = _clock(model)
         for bus in self.devices:
             self.lvrt_level[bus] = model.get_value(f'lvrt_ext_{bus}')
             self.iq_level[bus] = model.get_value(f'i_sr_ref_{bus}')
@@ -279,11 +331,17 @@ class Ted749Controller:
                 if base is not None:
                     self.v_pre[bus], self.iq_pre[bus], self.ia_pre[bus] = base
                 self.active[bus] = True
-                self.t_onset[bus] = getattr(model, 't', None)
+                self.t_onset[bus] = t
 
-    def step(self, model):
-        """Run the relay once; returns the number of converters injecting."""
-        t = getattr(model, 't', None)
+    def step(self, model, t=None):
+        """Run the relay once; returns the number of converters injecting.
+
+        ``t`` is the simulation time; it drives the 5 s latch and the rate
+        limit. When omitted it is read from the model (``t``, or ``t_start`` on
+        the compiled ctypes/cffi ``Model``).
+        """
+        if t is None:
+            t = _clock(model)
         dt = None if (t is None or self._t_prev is None) else t - self._t_prev
         step_max = None if not dt or dt <= 0.0 else dt / self.t_r
 
@@ -301,6 +359,11 @@ class Ted749Controller:
                     self.v_pre[bus], self.iq_pre[bus], self.ia_pre[bus] = base
                     self.active[bus] = True
                     self.t_onset[bus] = t
+                    if self.lvrt_level[bus] <= 0.0:
+                        # Fresh arming: start from the pre-disturbance current,
+                        # so the blend with the PQ source is continuous.
+                        self.iq_level[bus] = self.iq_pre[bus]
+                        self.ia_level[bus] = self.ia_pre[bus]
             else:
                 if abrupt:                       # apartado 2.3.1 e: restart
                     self.t_onset[bus] = t
@@ -325,12 +388,13 @@ class Ted749Controller:
                 self._prev[bus] = (V, iq, ia)
 
             if step_max is None:
-                self.lvrt_level[bus], self.iq_level[bus], self.ia_level[bus] = (
-                    mode_tgt, iq_tgt, ia_tgt)
+                self.lvrt_level[bus] = mode_tgt
             else:
                 self.lvrt_level[bus] = _ramp(self.lvrt_level[bus], mode_tgt, step_max)
-                self.iq_level[bus] = _ramp(self.iq_level[bus], iq_tgt, step_max)
-                self.ia_level[bus] = _ramp(self.ia_level[bus], ia_tgt, step_max)
+            self.iq_level[bus], self.ia_level[bus] = _blend_refs(
+                self.active[bus], self.lvrt_level[bus],
+                [self.iq_level[bus], self.ia_level[bus]], [iq_tgt, ia_tgt],
+                step_max)
 
             model.set_value(f'lvrt_ext_{bus}', self.lvrt_level[bus])
             model.set_value(f'i_sr_ref_{bus}', self.iq_level[bus])
@@ -340,6 +404,41 @@ class Ted749Controller:
         if self.verbose:
             print(f"  ted749: {n_active}/{len(self.devices)} converters injecting")
         return n_active
+
+    def fault_response(self, gain=0.5):
+        """The matching :class:`~pydae.bps.utils.faults.FaultManager` callback
+        (:func:`~pydae.bps.utils.faults.ted749_response` with this relay's law
+        parameters, devices and buses).
+
+        It latches the pre-disturbance point on its first call, so build one per
+        event, before ``apply()``, and pass the same object to ``clear()``.
+        """
+        from pydae.bps.utils.faults import ted749_response
+        return ted749_response(self.devices, K_1=self.K_1, i_lim_up=self.i_lim_up,
+                               i_lim_lo=self.i_lim_lo, V_min=self.V_min,
+                               V_max=self.V_max, i_max=self.i_max, gain=gain,
+                               buses=self.buses)
+
+
+def _clock(model):
+    """Simulation time of a model: ``t`` (CasadiModel) or ``t_start`` (ctypes)."""
+    t = getattr(model, 't', None)
+    return t if t is not None else getattr(model, 't_start', None)
+
+
+def make_relay(law, devices, **kwargs):
+    """Build the FRT relay for grid code ``law`` over ``devices``.
+
+    ``"po123"`` -> :class:`VrtController`, ``"ted749"`` -> :class:`Ted749Controller`;
+    ``kwargs`` (relay tunables, ``buses``, ``level``/``period``) are forwarded.
+    """
+    key = str(law).lower()
+    if key in ('ted749', 'ted', 'ted/749/2020', 'boe-a-2020-8965'):
+        return Ted749Controller(devices, **kwargs)
+    if key in ('po123', 'po12.3', 'vrt'):
+        return VrtController(devices, **kwargs)
+    raise ValueError(
+        f"unknown FRT law {law!r}; expected 'po123' or 'ted749'")
 
 
 def make_discrete_controller(model, law="po123", **kwargs):
@@ -359,15 +458,18 @@ def make_discrete_controller(model, law="po123", **kwargs):
 
     ``kwargs`` are forwarded to the selected controller (relay tunables, plus
     ``level`` / ``period`` to place the relay in a non-default latency tier).
+
+    This is the *legacy*, name-sniffing path. Converters declared in the
+    model's discrete metadata (``sys_dict['discrete']``) are driven by their own
+    per-device discrete objects through the family orchestrators (see
+    :mod:`pydae.bps.discrete`) and are skipped here, so nothing is driven twice.
     """
-    devices = [n[len('lvrt_ext_'):] for n in getattr(model, 'u_run_names', [])
-               if n.startswith('lvrt_ext_')]
+    from pydae.bps.discrete import discrete_metadata
+    declared = {e['name'] for entries in discrete_metadata(model).values()
+                for e in entries}
+    u_names = getattr(model, 'u_run_names', None) or getattr(model, 'u_run_list', [])
+    devices = [n[len('lvrt_ext_'):] for n in u_names
+               if n.startswith('lvrt_ext_') and n[len('lvrt_ext_'):] not in declared]
     if not devices:
         return None
-    key = str(law).lower()
-    if key in ('ted749', 'ted', 'ted/749/2020', 'boe-a-2020-8965'):
-        return Ted749Controller(devices, **kwargs)
-    if key in ('po123', 'po12.3', 'vrt'):
-        return VrtController(devices, **kwargs)
-    raise ValueError(
-        f"unknown FRT law {law!r}; expected 'po123' or 'ted749'")
+    return make_relay(law, devices, **kwargs)

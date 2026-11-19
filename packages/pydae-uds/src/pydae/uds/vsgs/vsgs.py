@@ -10,6 +10,7 @@ import sympy as sym
 from pydae.uds.vsgs.vsg_lpf import vsg_lpf
 from pydae.uds.vsgs.gfpizv import gfpizv
 from pydae.uds.vsgs.gflpfzv import gflpfzv
+from pydae.uds.vsgs.regfm_b1 import regfm_b1
 
 def add_vsg(grid,item,name,bus_name):
 
@@ -21,5 +22,7 @@ def add_vsg(grid,item,name,bus_name):
         gfpizv(grid,item,name,bus_name)
     if item['type'] == 'gflpfzv':
         gflpfzv(grid,item,name,bus_name)
+    if item['type'] == 'regfm_b1':
+        regfm_b1(grid,item,name,bus_name)
 
             

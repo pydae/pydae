@@ -64,6 +64,7 @@ section of the network JSON (see [Overview](../../overview.md)).
 | $C_{loss}$ | `C_loss` | 0.0001 | - | Constant loss coefficient |
 | $K_p$ | `K_p` | 1e-06 | - | SOC proportional gain |
 | $K_i$ | `K_i` | 1e-06 | - | SOC integral gain |
+| $soc_{frz}$ | `soc_frz` | 0.0 | - | Freeze SOC dynamics (1 during ini, 0 during run) |
 | $e_{soc\_order}$ | `e_soc_order` | 1 | - | Spline interpolation order for OCV-SOC |
 
 ### Inputs
@@ -73,6 +74,9 @@ section of the network JSON (see [Overview](../../overview.md)).
 | $p_{s,ppc}$ | `p_s_ppc` | 0.0 | pu | Active power reference from PPC |
 | $q_{s,ppc}$ | `q_s_ppc` | 0.0 | pu | Reactive power reference from PPC |
 | $soc_{ref}$ | `soc_ref` | 0.5 | pu | SOC reference setpoint |
+| $\text{lvrt}_{\text{ext}}$ | `lvrt_ext` | 0.0 | - | External LVRT trigger (0=PQ, 1=current injection) |
+| $i_{sa,ref}$ | `i_sa_ref` | 0.0 | pu | Active current reference (LVRT mode) |
+| $i_{sr,ref}$ | `i_sr_ref` | 0.0 | pu | Reactive current reference (LVRT mode) |
 
 ### Dynamic States
 

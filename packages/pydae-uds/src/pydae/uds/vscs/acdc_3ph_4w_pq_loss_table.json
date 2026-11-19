@@ -1,0 +1,60 @@
+{
+ "model": "acdc_3ph_4w_pq_loss",
+ "inputs": {
+  "phase": [
+   "I",
+   "c",
+   "m",
+   "u",
+   "T"
+  ],
+  "neutral": [
+   "I",
+   "m",
+   "u",
+   "T"
+  ]
+ },
+ "definition": {
+  "I": "sqrt(2)|i_k|, A peak",
+  "c": "cos of the angle of i_k to the pole voltage e_k",
+  "pos/neg": "sin of that angle >= 0 / < 0 (i_q = Im(i_k conj(e_k)) sign)",
+  "m": "sqrt(2)|e_k|/(v_dc/2) (neutral: mean of the phase legs')",
+  "u": "v_dc/V_dc0",
+  "T": "junction temperature of that device type, degC"
+ },
+ "arrays": {
+  "igbt_ph_pos/neg": "phase leg, both IGBTs, W",
+  "diode_ph_pos/neg": "phase leg, both diodes, W",
+  "igbt_n": "neutral leg, both IGBTs, W",
+  "diode_n": "neutral leg, both diodes, W"
+ },
+ "context": "balanced pole voltages at m, neutral reference 0, POI shorted at the harmonics",
+ "V_dc0": 800.0,
+ "fsw": 5000.0,
+ "xml": {
+  "igbt": {
+   "file": "../../../../../../../papers/paper_vsc4w_losses/data/infineon-fs75r12kt4-plecs-simulationmodels-en/FS75R12KT4_switch.xml",
+   "sha256": "abce4fa962031be582ca694bbb4907b4ea9ad49efc1c66dda6acdc13330f4822"
+  },
+  "diode": {
+   "file": "../../../../../../../papers/paper_vsc4w_losses/data/infineon-fs75r12kt4-plecs-simulationmodels-en/FS75R12KT4_diode.xml",
+   "sha256": "f3c04418a0dfcd80c5e328db405dc92e630853bd16e3521b7fc5babaae0f58bf"
+  }
+ },
+ "design": {
+  "name": "dev20",
+  "S_b": 20000.0,
+  "U_b": 400.0,
+  "Lt": 0.0025,
+  "Rt": 0.1,
+  "C": 1e-06,
+  "Rd": 27.0,
+  "r_g": 2.2
+ },
+ "points": 138240,
+ "wall_s": 17.8,
+ "generated": "2026-11-11",
+ "script": "code/pydae_loss_table.py",
+ "commit": "5cec68d-dirty"
+}

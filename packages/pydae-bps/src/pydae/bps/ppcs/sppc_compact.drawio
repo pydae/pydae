@@ -1,0 +1,173 @@
+<mxfile host="Electron">
+  <diagram name="sppc" id="sppc">
+    <mxGraphModel dx="1070" dy="630" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="880" pageHeight="400" background="#ffffff" math="1" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <object id="title" label="&lt;b&gt;sppc&lt;/b&gt; — open-loop plant power controller, continuous (algebraic dispatch inside the DAE)" pydae="pydae.bps.ppcs.sppc.sppc" kind='ppcs entry, type: "sppc"' description="No states, no feedback: 0 = k·p* − p_s_ppc_i and 0 = k·q* − q_s_ppc_i for every converter i. No low-voltage freeze (see page sppc_d)." tooltip='pydae: pydae.bps.ppcs.sppc.sppc&#10;kind: ppcs entry, type: "sppc"&#10;No states, no feedback: 0 = k·p* − p_s_ppc_i and 0 = k·q* − q_s_ppc_i for every converter i. No low-voltage freeze (see page sppc_d).'>
+          <mxCell parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=14;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="5" width="800" height="28" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="p_ref" label="\(p^*\)" pydae="p_poi_ref" kind="Input (u_ini, u_run; name via p_ref_name)" default="1.0" units="pu" description="Plant active-power setpoint, pu of each converter's own rating" tooltip="pydae: p_poi_ref&#10;kind: Input (u_ini, u_run; name via p_ref_name)&#10;default: 1.0 pu&#10;Plant active-power setpoint, pu of each converter's own rating">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="100" width="50" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="q_ref" label="\(q^*\)" pydae="q_poi_ref" kind="Input (u_ini, u_run; name via q_ref_name)" default="0.0" units="pu" description="Plant reactive-power setpoint, pu of each converter's own rating" tooltip="pydae: q_poi_ref&#10;kind: Input (u_ini, u_run; name via q_ref_name)&#10;default: 0.0 pu&#10;Plant reactive-power setpoint, pu of each converter's own rating">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="260" width="50" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="k_p" label="\(k\)" pydae="share" kind="Flag (hjson)" default="false" units="-" description="k = 1 broadcast (false) · k = 1/N split equally over N converters (true)" tooltip="pydae: share&#10;kind: Flag (hjson)&#10;default: false&#10;k = 1 broadcast (false) · k = 1/N split equally over N converters (true)">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="110" y="95" width="50" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="k_q" label="\(k\)" pydae="share" kind="Flag (hjson)" default="false" units="-" description="Same k as the P channel" tooltip="pydae: share&#10;kind: Flag (hjson)&#10;default: false&#10;Same k as the P channel">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="110" y="255" width="50" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="e1" label="" >
+          <mxCell parent="1" source="p_ref" target="k_p" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="e2" label="" >
+          <mxCell parent="1" source="q_ref" target="k_q" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="conv" label="converters \(i = 1\ldots N\)&lt;br&gt;pv_pq_ss / bess_pq_ss&lt;br&gt;\(p_s = p_{s,ppc,i}\)&lt;br&gt;\(q_s = q_{s,ppc,i}\)" pydae="pvs + bess" kind="hjson lists of converter names" default="[] + []" description="Converters driven by the plant controller; each must already expose p_s_ppc_&lt;conv&gt; / q_s_ppc_&lt;conv&gt; (unknown name raises)" tooltip="pydae: pvs + bess&#10;kind: hjson lists of converter names&#10;default: [] + []&#10;Converters driven by the plant controller; each must already expose p_s_ppc_&lt;conv&gt; / q_s_ppc_&lt;conv&gt; (unknown name raises)">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="330" y="140" width="150" height="100" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="e_ps" label="\(p_{s,ppc,i}\)" pydae="p_s_ppc_&lt;conv&gt;" kind="Algebraic (promoted from converter input)" units="pu" description="0 = k·p_poi_ref − p_s_ppc_&lt;conv&gt;" tooltip="pydae: p_s_ppc_&lt;conv&gt;&#10;kind: Algebraic (promoted from converter input)&#10;0 = k·p_poi_ref − p_s_ppc_&lt;conv&gt;">
+          <mxCell parent="1" source="k_p" target="conv" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="e_qs" label="\(q_{s,ppc,i}\)" pydae="q_s_ppc_&lt;conv&gt;" kind="Algebraic (promoted from converter input)" units="pu" description="0 = k·q_poi_ref − q_s_ppc_&lt;conv&gt;" tooltip="pydae: q_s_ppc_&lt;conv&gt;&#10;kind: Algebraic (promoted from converter input)&#10;0 = k·q_poi_ref − q_s_ppc_&lt;conv&gt;">
+          <mxCell parent="1" source="k_q" target="conv" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0.5;entryY=1;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="legend" label="&lt;b&gt;Symbols&lt;/b&gt; · \(p^*, q^*\): p/q_poi_ref (also h_dict outputs) · \(k\): 1 or \(1/N\) (share) · \(p_{s,ppc,i}, q_{s,ppc,i}\): p/q_s_ppc_&amp;lt;conv&amp;gt;, promoted from inputs to algebraic variables (add_ppcs runs after add_pvs).&lt;br&gt;&lt;i&gt;Hover a block for its pydae name, default and description.&lt;/i&gt;" >
+          <mxCell parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=11;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="330" width="760" height="60" as="geometry" />
+          </mxCell>
+        </object>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram name="sppc_d" id="sppc_d">
+    <mxGraphModel dx="1070" dy="630" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="880" pageHeight="400" background="#ffffff" math="1" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <object id="d_title" label="&lt;b&gt;sppc_d&lt;/b&gt; — open-loop plant power controller, discrete (sampled every \(T_s\), outside the DAE)" pydae="pydae.bps.ppcs.sppc_d.SppcD" kind="ppcs entry, type: &quot;sppc_d&quot;; family 'ppcs' of DiscreteOrchestrator" description="No equations. Declared in sys_dict['discrete']['ppcs']; report in DiscreteOrchestrator.report['ppcs'][&lt;name&gt;] (sampled, frozen)." tooltip="pydae: pydae.bps.ppcs.sppc_d.SppcD&#10;kind: ppcs entry, type: &quot;sppc_d&quot;; family 'ppcs' of DiscreteOrchestrator&#10;No equations. Declared in sys_dict['discrete']['ppcs']; report in DiscreteOrchestrator.report['ppcs'][&lt;name&gt;] (sampled, frozen).">
+          <mxCell parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=14;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="5" width="800" height="28" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_p_ref" label="\(p^*\)" pydae="p_poi_ref" kind="Input (u_ini, u_run; name via p_ref_name)" default="1.0" units="pu" description="Plant active-power setpoint, pu of each converter's own rating" tooltip="pydae: p_poi_ref&#10;kind: Input (u_ini, u_run; name via p_ref_name)&#10;default: 1.0 pu&#10;Plant active-power setpoint, pu of each converter's own rating">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="100" width="50" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_q_ref" label="\(q^*\)" pydae="q_poi_ref" kind="Input (u_ini, u_run; name via q_ref_name)" default="0.0" units="pu" description="Plant reactive-power setpoint, pu of each converter's own rating" tooltip="pydae: q_poi_ref&#10;kind: Input (u_ini, u_run; name via q_ref_name)&#10;default: 0.0 pu&#10;Plant reactive-power setpoint, pu of each converter's own rating">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="260" width="50" height="30" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_k_p" label="\(k\)" pydae="share" kind="Flag (hjson)" default="false" units="-" description="k = 1 broadcast (false) · k = 1/N split equally over N converters (true)" tooltip="pydae: share&#10;kind: Flag (hjson)&#10;default: false&#10;k = 1 broadcast (false) · k = 1/N split equally over N converters (true)">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="110" y="95" width="50" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_k_q" label="\(k\)" pydae="share" kind="Flag (hjson)" default="false" units="-" description="Same k as the P channel" tooltip="pydae: share&#10;kind: Flag (hjson)&#10;default: false&#10;Same k as the P channel">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="110" y="255" width="50" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_e1" label="" >
+          <mxCell parent="1" source="d_p_ref" target="d_k_p" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_e2" label="" >
+          <mxCell parent="1" source="d_q_ref" target="d_k_q" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_sh_p" label="ZOH \(T_s\)" pydae="Ts" kind="Parameter (hjson, not a model variable)" default="0.2" units="s" description="Dispatch sample time; setpoints held between samples" tooltip="pydae: Ts&#10;kind: Parameter (hjson, not a model variable)&#10;default: 0.2 s&#10;Dispatch sample time; setpoints held between samples">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="210" y="95" width="70" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_sh_q" label="ZOH \(T_s\)" pydae="Ts" kind="Parameter (hjson, not a model variable)" default="0.2" units="s" description="Same sampler as the P channel" tooltip="pydae: Ts&#10;kind: Parameter (hjson, not a model variable)&#10;default: 0.2 s&#10;Same sampler as the P channel">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="210" y="255" width="70" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_e3" label="" >
+          <mxCell parent="1" source="d_k_p" target="d_sh_p" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_e4" label="" >
+          <mxCell parent="1" source="d_k_q" target="d_sh_q" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_v" label="\(V_{reg}\)" pydae="V_&lt;reg_bus&gt;" kind="Algebraic (bus voltage, read)" units="pu" description="reg_bus defaults to the ppc name; if no such bus the freeze is disabled with a warning (explicit unknown reg_bus raises)" tooltip="pydae: V_&lt;reg_bus&gt;&#10;kind: Algebraic (bus voltage, read)&#10;reg_bus defaults to the ppc name; if no such bus the freeze is disabled with a warning (explicit unknown reg_bus raises)">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="177" width="50" height="26" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_cmp" label="\(V_{reg} &amp;lt; V_{freeze}\)" pydae="freeze_v" kind="Parameter (hjson)" default="0.8" units="pu" description="Low-voltage freeze: a due sample is skipped and the converter setpoints are held, so the PPC does not fight the FRT relay" tooltip="pydae: freeze_v&#10;kind: Parameter (hjson)&#10;default: 0.8 pu&#10;Low-voltage freeze: a due sample is skipped and the converter setpoints are held, so the PPC does not fight the FRT relay">
+          <mxCell parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="190" y="170" width="110" height="40" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_e5" label="" >
+          <mxCell parent="1" source="d_v" target="d_cmp" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0;entryY=0.5;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_hp" label="hold" >
+          <mxCell parent="1" source="d_cmp" target="d_sh_p" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=1;strokeColor=#b85450;fontColor=#b85450;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_hq" label="hold" >
+          <mxCell parent="1" source="d_cmp" target="d_sh_q" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=#ffffff;fontColor=#000000;fontFamily=Helvetica;dashed=1;strokeColor=#b85450;fontColor=#b85450;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_conv" label="converters \(i = 1\ldots N\)&lt;br&gt;pv_pq_ss / bess_pq_ss&lt;br&gt;\(p_s = p_{s,ppc,i}\)&lt;br&gt;\(q_s = q_{s,ppc,i}\)" pydae="pvs + bess" kind="hjson lists of converter names" default="[] + []" description="Converters driven by the plant controller; each must already expose p_s_ppc_&lt;conv&gt; / q_s_ppc_&lt;conv&gt; (unknown name raises)" tooltip="pydae: pvs + bess&#10;kind: hjson lists of converter names&#10;default: [] + []&#10;Converters driven by the plant controller; each must already expose p_s_ppc_&lt;conv&gt; / q_s_ppc_&lt;conv&gt; (unknown name raises)">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="400" y="140" width="150" height="100" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_ps" label="\(p_{s,ppc,i}\)" pydae="p_s_ppc_&lt;conv&gt;" kind="Input (written by SppcD via set_value)" units="pu" description="Initialised to k·p_poi_ref at build time, so ini() starts on the dispatch" tooltip="pydae: p_s_ppc_&lt;conv&gt;&#10;kind: Input (written by SppcD via set_value)&#10;Initialised to k·p_poi_ref at build time, so ini() starts on the dispatch">
+          <mxCell parent="1" source="d_sh_p" target="d_conv" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0.5;entryY=0;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_qs" label="\(q_{s,ppc,i}\)" pydae="q_s_ppc_&lt;conv&gt;" kind="Input (written by SppcD via set_value)" units="pu" description="Initialised to k·q_poi_ref at build time" tooltip="pydae: q_s_ppc_&lt;conv&gt;&#10;kind: Input (written by SppcD via set_value)&#10;Initialised to k·q_poi_ref at build time">
+          <mxCell parent="1" source="d_sh_q" target="d_conv" edge="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classicThin;endFill=1;fontSize=11;strokeColor=#000000;labelBackgroundColor=none;fontColor=#000000;fontFamily=Helvetica;entryX=0.5;entryY=1;entryDx=0;entryDy=0;">
+            <mxGeometry relative="1" y="-10" as="geometry" />
+          </mxCell>
+        </object>
+        <object id="d_legend" label="&lt;b&gt;Symbols&lt;/b&gt; · \(p^*, q^*\): p/q_poi_ref · \(k\): 1 or \(1/N\) (share) · ZOH: sample-and-hold every Ts · \(V_{reg}\): V_&amp;lt;reg_bus&amp;gt; · \(p_{s,ppc,i}, q_{s,ppc,i}\): p/q_s_ppc_&amp;lt;conv&amp;gt;, stay converter inputs.&lt;br&gt;&lt;i&gt;Hover a block for its pydae name, default and description.&lt;/i&gt;" >
+          <mxCell parent="1" style="text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontSize=11;fontColor=#000000;fontFamily=Helvetica;" vertex="1">
+            <mxGeometry x="10" y="330" width="760" height="60" as="geometry" />
+          </mxCell>
+        </object>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

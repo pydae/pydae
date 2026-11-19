@@ -1,0 +1,26 @@
+// pfr_droop test network: one 3 MVA PV converter with a converter-level
+// primary frequency response, on a 20 kV line to a grid source.
+//
+//   PV (pv_pq_ss + pfr) - PV 20 kV =5 km= GRID 20 kV (vsource)
+//
+// The frequency is the PLL of the converter's bus (pfr has no 'bus': the
+// converter passes its own). A frequency deviation is applied by turning the
+// grid source's angle theta_ref_GRID at 2*pi*f_n*Delta_omega rad/s.
+// Used by tests/bps/pfrs/test_pfr_droop.py.
+{
+  system: {name: "pfr_droop", S_base: 100e6, K_p_agc: 0.0, K_i_agc: 0.0, K_xif: 1e-6},
+  buses: [
+    {name: "PV",   P_W: 0.0, Q_var: 0.0, U_kV: 20.0},
+    {name: "GRID", P_W: 0.0, Q_var: 0.0, U_kV: 20.0}
+  ],
+  lines: [
+    {bus_j: "PV", bus_k: "GRID", R_km: 0.125, X_km: 0.11, Bs_km: 9.0e-5, km: 5.0}
+  ],
+  pvs: [
+    {type: "pv_pq_ss", bus: "PV", name: "A", S_n: 3e6, I_max: 1.2, T_lvrt: 0.02, Epsilon: 1e-8,
+     p_s_ppc: 0.5, q_s_ppc: 0.0,
+     // 5 % droop, 10 mHz dead band, response within +-0.2 pu of the converter rating
+     pfr: {type: "pfr_droop", R: 0.05, db: 0.0002, Dp_max: 0.2, Dp_min: -0.2}}
+  ],
+  sources: [{type: "vsource", bus: "GRID"}]
+}

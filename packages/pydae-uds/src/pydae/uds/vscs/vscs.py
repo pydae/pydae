@@ -12,6 +12,8 @@ from pydae.uds.vscs.ac3ph4wgfpi3 import ac3ph4wgfpi3
 from pydae.uds.vscs.ac_3ph_4w_l import ac_3ph_4w_l
 from pydae.uds.vscs.acdc_3ph_4w_vdc_q import acdc_3ph_4w_vdc_q
 from pydae.uds.vscs.acdc_3ph_4w_pq import acdc_3ph_4w_pq
+from pydae.uds.vscs.acdc_3ph_4w_pq_loss import acdc_3ph_4w_pq_loss
+from pydae.uds.vscs.acdc_3ph_4w_pq_lcl import acdc_3ph_4w_pq_lcl
 from pydae.uds.vscs.dcdc_gfl import dcdc_gfl
 from pydae.uds.vscs.dcdc_gfh import dcdc_gfh
 from pydae.uds.vscs.dcdc_ph import dcdc_ph
@@ -53,6 +55,10 @@ def add_vscs(grid):
             acdc_3ph_4w_vdc_q(grid,item)
         if item['type'] == 'acdc_3ph_4w_pq': 
             acdc_3ph_4w_pq(grid,item)
+        if item['type'] == 'acdc_3ph_4w_pq_loss':
+            acdc_3ph_4w_pq_loss(grid,item)
+        if item['type'] == 'acdc_3ph_4w_pq_lcl':
+            acdc_3ph_4w_pq_lcl(grid,item)
         if item['type'] == 'dcdc_gfl': 
             dcdc_gfl(grid,item)
         if item['type'] == 'dcdc_gfh': 

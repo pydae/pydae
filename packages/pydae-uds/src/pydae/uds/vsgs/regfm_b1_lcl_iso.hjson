@@ -1,0 +1,38 @@
+// regfm_b1 (the paper_vsc4w_losses VSG) on acdc_3ph_4w_pq_lcl, the four-leg converter behind its
+// LCL filter, 20 kVA (dev20). Islanded: no AC source; the converter forms the voltage and frequency.
+// Network as the paper's: POI --line (L_t/3, each phase and the neutral)-- LOAD, the POI
+// neutral grounded (the filter capacitors' star point is there). The example load is
+// constant power, unbalanced (case 2 of the paper at 1 pu); the PLECS comparison sets the
+// constant-impedance inputs g_load_LOAD_{a,b,c} instead (code/pydae_vs_plecs.py --model gf).
+// Paths relative to the working directory when pydae builds (run from this folder).
+{
+system:{S_base:1e6, K_p_agc:0.0, K_i_agc:0.0, K_xif:0.1, phi_deg_default:0.0}
+buses:[
+         {name: "POI",  pos_x:   0, pos_y: 0, units: "m", U_kV:0.4},
+         {name: "LOAD", pos_x:  20, pos_y: 0, units: "m", U_kV:0.4},
+         {name: "DC",   pos_x: -30, pos_y: 0, units: "m", U_kV:0.8, "acdc":"DC","nodes":[0,1]},
+        ],
+lines:[
+        {bus_j: "POI", bus_k: "LOAD", R: 1e-4, X: 0.261799, N_branches: 4}
+        ],
+shunts:[
+        {bus: "POI", R: 1e-3, X: 0.0, bus_nodes: [3]}
+        ],
+loads:[
+        {bus: "LOAD", type: "3P+N", model: "ZIP", kVA: [27.78, 11.91, 11.91], pf: [1.0, 1.0, 1.0]}  // load_ac divides each entry by 3: 9.26, 3.97, 3.97 kW per phase
+        ],
+sources:[
+        {bus: "DC", type:"vdc_src", v_ref:800}
+        ],
+vscs:[
+     {"type":"acdc_3ph_4w_pq_lcl","bus_ac":"POI","bus_dc":"DC",
+      "L_t":2.5e-3, "R_t":0.1, "L_s":2.5e-3, "R_s":0.1, "C_f":1e-6, "R_d":27.0,
+      "xml_igbt":"../../../../../../../papers/paper_vsc4w_losses/data/infineon-fs75r12kt4-plecs-simulationmodels-en/FS75R12KT4_switch.xml",
+      "xml_diode":"../../../../../../../papers/paper_vsc4w_losses/data/infineon-fs75r12kt4-plecs-simulationmodels-en/FS75R12KT4_diode.xml",
+      "fsw":5000,
+      "loss_coefs":"../vscs/acdc_3ph_4w_pq_loss_coefs.json", "loss_table":"../vscs/acdc_3ph_4w_pq_loss_table.npz",
+      "Rth_hs":0.01, "tau_hs":180.0, "RthCH_igbt":0.195, "RthCH_diode":0.311, "T_amb":40.0, "tau_min":0.01, "thermal":"cauer",
+      "vsg":{"type":"regfm_b1", "S_n":20e3, "U_n":400, "H":5.0, "D_1":40.0, "D_2":140.0, "Omega_d":2.0,
+             "M_p":1.0, "M_q":0.0, "K_pv":1.0, "K_iv":100.0, "T_pf":0.02, "T_qf":0.02, "T_vf":0.02}}
+        ]
+ }
