@@ -83,14 +83,15 @@ def add_breakers(grid, data):
     # bus-side current injections (gated by u_brk) + magnitude monitors
     for ph in ph_names:
         idx_r1, idx_i1 = grid.node2idx(name1, ph)
-        grid.dae['g'][idx_r1] += -i_r[ph]*u_brk
-        grid.dae['g'][idx_i1] += -i_i[ph]*u_brk
+        # i flows from bus_1 to bus_2: it leaves bus_1 (g += +i) and enters bus_2 (g += -i)
+        grid.dae['g'][idx_r1] +=  i_r[ph]*u_brk
+        grid.dae['g'][idx_i1] +=  i_i[ph]*u_brk
         grid.dae['h_dict'][f'i_brk_{name1}_{ph}_m'] = (i_r[ph]**2 + i_i[ph]**2)**0.5
 
     for ph in ph_names:
         idx_r2, idx_i2 = grid.node2idx(name2, ph)
-        grid.dae['g'][idx_r2] +=  i_r[ph]*u_brk
-        grid.dae['g'][idx_i2] +=  i_i[ph]*u_brk
+        grid.dae['g'][idx_r2] += -i_r[ph]*u_brk
+        grid.dae['g'][idx_i2] += -i_i[ph]*u_brk
         grid.dae['h_dict'][f'i_brk_{name2}_{ph}_m'] = (i_r[ph]**2 + i_i[ph]**2)**0.5
 
     grid.dae['u_ini_dict'].update({f'u_brk_{name1}': 1.0})

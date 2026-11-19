@@ -73,7 +73,9 @@ def add_Dyg11(grid,trafo):
     U_kn = trafo['U_k_kV']*1000.0
     Z_cc_pu = trafo['R_cc_pu'] +1j*trafo['X_cc_pu']
 
-    Z_b = U_jn**2/S_n
+    # per-winding impedance base: a delta winding of a three-phase unit carries
+    # S_n/3 at U_jn, so Z_b = 3*U_jn**2/S_n (as trafo_yprim in transformers.py)
+    Z_b = 3*U_jn**2/S_n
     Z_cc = Z_cc_pu*Z_b
 
     Y_cc = 1/Z_cc
@@ -86,7 +88,7 @@ def add_Dyg11(grid,trafo):
     if 'R_fe_pu' in trafo:
         G_m_N = 1/(trafo['R_fe_pu']*Z_b) 
     if 'X_mu_pu' in trafo:
-        B_m_N = 1/(trafo['X_mu_pu']*Z_b) 
+        B_m_N = -1/(trafo['X_mu_pu']*Z_b)  # inductive: Y = 1/(jX) = -j/X
 
     Ratio_N = U_jn/U_kn*np.sqrt(3)
     
