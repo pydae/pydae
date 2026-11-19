@@ -22,7 +22,7 @@ $$e_k = E\,\angle\!\left(\delta - k\,\tfrac{2\pi}{3}\right),\quad k = 0, 1, 2,
 **Measurements** (steady-state means of the controller's Park quantities, from the POI
 voltages $V_k - V_n$ and the grid-side currents; `loss_model.VSC4W.park_measures`):
 
-$$p_s + j q_s = 3\,(v_1\bar i_1 + v_2\bar i_2)/S_n,\qquad
+$$p_s + j q_s = 3\,(v_1\bar i_1 + \overline{v_2\bar i_2})/S_n,\qquad
 v_s = \frac{\sqrt3|v_1|}{U_n}\left(1 + \frac{x}{4} + \frac{x^2}{64} + \frac{x^3}{256}\right) + v_{s,bias},
 \quad x = |v_2|^2/|v_1|^2$$
 
@@ -162,7 +162,9 @@ def regfm_b1(grid, data, name, bus_name):
 
     # measurements: positive- plus negative-sequence power; mean Park-vector magnitude
     p_s = 3*(v1[0]*i1[0] + v1[1]*i1[1] + v2[0]*i2[0] + v2[1]*i2[1])/p['S_n']
-    q_s = 3*(v1[1]*i1[0] - v1[0]*i1[1] + v2[1]*i2[0] - v2[0]*i2[1])/p['S_n']
+    # the Park vector of a negative-sequence pair is the conjugate of its phasor: the mean
+    # Park q is Q_1 - Q_2 (p: P_1 + P_2)
+    q_s = 3*(v1[1]*i1[0] - v1[0]*i1[1] - (v2[1]*i2[0] - v2[0]*i2[1]))/p['S_n']
     v1_2 = v1[0]**2 + v1[1]**2 + 1e-6
     x = (v2[0]**2 + v2[1]**2)/v1_2
     v_s = np.sqrt(3)*bk.sqrt(v1_2)/p['U_n']*(1 + x/4 + x**2/64 + x**3/256) + p['v_s_bias']
