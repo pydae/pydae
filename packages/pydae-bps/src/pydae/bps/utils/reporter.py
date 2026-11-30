@@ -315,7 +315,24 @@ def report_lines(model, data, print_table=True):
         seen[key] = idx
         label = f'{j}–{k}' if idx == 1 else f'{j}–{k} #{idx}'
 
-        G, B, Bs_h = _line_g_b_bs(entry, buses_dict, S_base)
+        # Prefer the admittance the model actually holds (g_/b_/bs_ params),
+        # so changes made after build (e.g. change_line) are reported; fall
+        # back to the HJSON data for entries without line params (trafos).
+        G = B = Bs_h = None
+        if kind == 'line':
+            params = getattr(model, 'params_list', [])
+            name = str(entry['name']) if 'name' in entry else f'{j}_{k}'
+            if 'sub_name' in entry:
+                name = f"{name}_{entry['sub_name']}"
+            for cand in (name, f'{k}_{j}'):
+                if f'g_{cand}' in params:
+                    G = model.get_value(f'g_{cand}')
+                    B = model.get_value(f'b_{cand}')
+                    Bs_h = (model.get_value(f'bs_{cand}') / 2
+                            if f'bs_{cand}' in params else 0.0)
+                    break
+        if G is None:
+            G, B, Bs_h = _line_g_b_bs(entry, buses_dict, S_base)
         if G is None:
             continue
 

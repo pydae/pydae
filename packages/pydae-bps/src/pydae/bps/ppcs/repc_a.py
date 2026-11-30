@@ -169,13 +169,29 @@ def repc_a(dae, data, name, backend):
     x_Kig    = backend.symbols(f"x_Kig_{name}")
     Pref_lag = backend.symbols(f"Pref_lag_{name}")
 
-    # ── branch flows: sum over all commanded converters ───────────────────
-    Pbranch = sum(
-        backend.symbols(f"Ip_{n}") * backend.symbols(f"V_{reg_bus}") for n in wecc_names
-    ) if wecc_names else backend.symbols(f"V_{reg_bus}") * 0.0
-    Qbranch = sum(
-        backend.symbols(f"Iq_{n}") * backend.symbols(f"V_{reg_bus}") for n in wecc_names
-    ) if wecc_names else backend.symbols(f"V_{reg_bus}") * 0.0
+    # ── branch flows ──────────────────────────────────────────────────────
+    # With ``branch: "j_k"`` the controller measures the actual flow of a
+    # monitored line (``monitor: true``) at its bus-j end, as WECC REPC_A
+    # specifies, so P/Q are regulated at the POI including the step-up
+    # transformer.  ``branch_sign`` = +1 if that flow is positive when the
+    # plant exports, -1 otherwise.  Flows are converted from S_base pu to the
+    # plant base (sum of the commanded converters' S_n).
+    # Without ``branch`` the flow is approximated from the converter currents
+    # (Ip*V_reg, Iq*V_reg), which ignores the transformer.
+    branch = data.get('branch', None)
+    if branch is not None and wecc_names:
+        branch_sign = float(p('branch_sign', 1.0))
+        P_b = sum(backend.symbols(f"S_n_{n}") for n in wecc_names)
+        S_base = backend.symbols("S_base")
+        Pbranch = branch_sign * backend.symbols(f"p_line_pu_{branch}") * S_base / P_b
+        Qbranch = branch_sign * backend.symbols(f"q_line_pu_{branch}") * S_base / P_b
+    else:
+        Pbranch = sum(
+            backend.symbols(f"Ip_{n}") * backend.symbols(f"V_{reg_bus}") for n in wecc_names
+        ) if wecc_names else backend.symbols(f"V_{reg_bus}") * 0.0
+        Qbranch = sum(
+            backend.symbols(f"Iq_{n}") * backend.symbols(f"V_{reg_bus}") for n in wecc_names
+        ) if wecc_names else backend.symbols(f"V_{reg_bus}") * 0.0
 
     # ── Volt/VAR path ─────────────────────────────────────────────────────
     Vreg_eff = Vreg - Kc * Qbranch   # reactive droop (VcompFlag=0) or approx line drop
