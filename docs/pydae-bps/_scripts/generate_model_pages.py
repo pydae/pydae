@@ -67,6 +67,8 @@ FAMILIES = {
                     "P–f droop functions nested in a plant controller or converter (continuous and sampled)."),
     "qvs":         ("Q(V) characteristics",
                     "Reactive power–voltage functions nested in a plant controller (continuous and sampled)."),
+    "sis":         ("Synthetic inertia",
+                    "Inertial response Δp = −2·H·RoCoF nested in a converter, RoCoF from the bus PMU."),
     "measurements": ("Measurements",
                     "Shared bus measurements: continuous PLL and voltage filter, discrete sliding-window PMU."),
 }

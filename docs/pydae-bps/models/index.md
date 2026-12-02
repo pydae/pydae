@@ -22,6 +22,7 @@ pods/index
 sources/index
 pfrs/index
 qvs/index
+sis/index
 measurements/index
 ```
 

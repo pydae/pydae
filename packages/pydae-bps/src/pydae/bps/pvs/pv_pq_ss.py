@@ -227,12 +227,15 @@ def pv_pq_ss(grid, name, bus_name, data_dict):
             return [mat[i, 0] for i in range(mat.shape[0])]
         return list(mat)
 
-    # 7a. P reference: the plant command plus, if a 'pfr' function is nested in
-    # this entry, its frequency response (measured at this converter's bus)
+    # 7a. P reference: the plant command plus, if a 'pfr' / 'si' function is nested
+    # in this entry, its frequency / inertial response (measured at this converter's bus)
     p_s_in = p_s_ppc
     if "pfr" in data_dict:
         from pydae.bps.pfrs.pfrs import add_pfr
         p_s_in = p_s_ppc + add_pfr(grid.dae, data_dict["pfr"], name, backend, default_bus=bus_name)
+    if "si" in data_dict:                    # synthetic inertia, on the same bus PMU
+        from pydae.bps.sis.sis import add_si
+        p_s_in = p_s_in + add_si(grid.dae, data_dict["si"], name, backend, default_bus=bus_name)
 
     p_s_ppc_d = p_s_in
     q_s_ppc_d = q_s_ppc
