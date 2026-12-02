@@ -117,3 +117,44 @@ def test_orchestrator_fault_response_uses_device_laws():
     assert change < 1e-9
     assert model.v['lvrt_ext_1'] == pytest.approx(1.0)
     assert model.v['i_sr_ref_1'] == pytest.approx(0.9)   # 3.5*(1-0.3) clipped
+
+
+def filtered_dip(v_fault, t_on=0.5, t_off=1.0, T=0.02):
+    """A dip seen through a first-order voltage filter (time constant T): it
+    reaches V_min several samples after it starts, with no abrupt step."""
+    def v(t):
+        if t < t_on:
+            return 1.0
+        v_on = v_fault + (1.0 - v_fault) * np.exp(-(min(t, t_off) - t_on) / T)
+        if t < t_off:
+            return v_on
+        return 1.0 + (v_on - 1.0) * np.exp(-(t - t_off) / T)
+    return v
+
+
+def test_ted749_slow_dip_latches_the_pre_disturbance_point_and_releases():
+    # Shallow dip crossing V_min slowly: the relay arms on the band, not on an
+    # abrupt change, when the last sample is already depressed (~0.85 pu).
+    model = BlendModel(ia_pq=0.9, iq_pq=0.0)
+    relay = Ted749Controller(['1'], K_1=2.0, t_hold=1.0, buses={'1': 'B1'})
+    log = simulate(relay, model, filtered_dip(0.84), 3.0)
+    armed = log[log[:, 1] > 0.0]
+    assert armed[0, 0] > 0.55                  # armed on the band crossing
+    # U1 is the voltage before the dip, not the depressed sample before arming.
+    assert relay.v_pre['1'] == pytest.approx(1.0)
+    # After the recovery the voltage is back at U1: the reactive current is the
+    # pre-dip one, not an absorption of K_1 * (V_arm - 1).
+    recovered = log[(log[:, 0] > 1.2) & (log[:, 1] > 0.0)]
+    assert np.all(recovered[:, 3] > -1e-3)
+    # The recovery (from 0.84 to 1.0, through the filter) is not an abrupt
+    # change against a frozen sample: the relay releases after t_hold.
+    assert log[-1, 1] == 0.0
+    assert armed[-1, 0] < armed[0, 0] + 1.0 + 0.1
+
+
+def test_ted749_abrupt_change_between_consecutive_samples():
+    model = BlendModel(ia_pq=0.9, iq_pq=0.0)
+    relay = Ted749Controller(['1'], t_hold=1.0, buses={'1': 'B1'})
+    # In-band step of 0.12 pu: armed by the abrupt-change criterion.
+    log = simulate(relay, model, lambda t: 0.88 if t >= 0.5 else 1.0, 0.6)
+    assert log[-1, 1] > 0.0 and relay.v_pre['1'] == pytest.approx(1.0)

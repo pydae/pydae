@@ -235,7 +235,8 @@ class Ted749Controller:
     **Activation** (apartado 2.3.1 c): the control arms when the terminal
     voltage leaves ``[V_min, V_max]`` (the order's defaults for connection below
     110 kV are 0.85 / 1.15 pu) *or* on an abrupt change greater than
-    ``dv_abrupt`` (0.1 pu, parameterisable 0.05-0.15).
+    ``dv_abrupt`` (0.1 pu, parameterisable 0.05-0.15) between two consecutive
+    samples.
 
     **Deactivation** (apartado 2.3.1 d): it disarms only once the voltage is
     back in range *and* ``t_hold`` seconds (5 s) have elapsed since the onset --
@@ -245,6 +246,14 @@ class Ted749Controller:
 
     **Reactive current**: :func:`iq_ted749`, incremental to the reactive current
     the converter carried just before the disturbance.
+
+    **Pre-disturbance point** (``U1i``, ``I1i`` and the active current): the
+    undisturbed sample taken ``t_pre`` (0.1 s) before the relay arms. A slow
+    dip (e.g. through the grid's voltage filter) crosses ``V_min`` several
+    samples after it starts, when the last undisturbed sample is already
+    depressed; taking that one as ``U1i`` would make the relay absorb reactive
+    current once the voltage recovers. With no simulation clock (``t`` is
+    None) it falls back to the last undisturbed sample.
 
     **Active current** (apartado 3.3.1): the active current is *not* zeroed.
     It is whatever the apparent-current capability leaves free,
@@ -263,7 +272,7 @@ class Ted749Controller:
     """
     def __init__(self, devices, K_1=2.0, i_lim_up=0.9, i_lim_lo=-0.9,
                  V_min=0.85, V_max=1.15, dv_abrupt=0.1, t_hold=5.0,
-                 t_max=30.0, i_max=1.0, t_r=0.03, verbose=False,
+                 t_max=30.0, i_max=1.0, t_r=0.03, t_pre=0.1, verbose=False,
                  level="low", period=None, buses=None):
         self.devices = list(devices)
         self.buses = dict(buses) if buses else {}   # name -> measured bus
@@ -289,7 +298,12 @@ class Ted749Controller:
         self.lvrt_level = {b: 0.0 for b in self.devices}  # ramped lvrt_ext
         self.iq_level = {b: 0.0 for b in self.devices}    # ramped i_sr_ref
         self.ia_level = {b: 0.0 for b in self.devices}    # ramped i_sa_ref
-        self._prev = {}      # bus -> (V, iq, ia) one call back (undisturbed)
+        self.t_pre = t_pre
+        # bus -> [(t, V, iq, ia), ...] undisturbed samples of the last t_pre
+        # seconds (pre-disturbance point) and bus -> V of the previous call
+        # (abrupt-change criterion, updated on every call).
+        self._hist = {b: [] for b in self.devices}
+        self._v_last = {}
         self._t_prev = None
 
     # ------------------------------------------------------------------ #
@@ -305,6 +319,12 @@ class Ted749Controller:
             return V, 0.0, 0.0
         return (V, model.get_value(f'q_s_{bus}') / V,
                 model.get_value(f'p_s_{bus}') / V)
+
+    def _pre_disturbance(self, bus):
+        """(V, iq, ia) of the oldest undisturbed sample kept (t_pre seconds
+        before the last one), or None before the first call."""
+        hist = self._hist.get(bus)
+        return hist[0][1:] if hist else None
 
     def sync(self, model, t=None):
         """Adopt the converter references currently set on the model.
@@ -327,7 +347,7 @@ class Ted749Controller:
                 # relay would resume against the (1, 0, 0) defaults and command
                 # zero active current, stepping straight off the operating point
                 # the continuation just reached.
-                base = self._prev.get(bus)
+                base = self._pre_disturbance(bus)
                 if base is not None:
                     self.v_pre[bus], self.iq_pre[bus], self.ia_pre[bus] = base
                 self.active[bus] = True
@@ -348,14 +368,18 @@ class Ted749Controller:
         n_active = 0
         for bus in self.devices:
             V, iq, ia = self._measure(model, bus)
-            prev = self._prev.get(bus)
+            v_last = self._v_last.get(bus)
             in_range = self.V_min <= V <= self.V_max
-            abrupt = prev is not None and abs(V - prev[0]) > self.dv_abrupt
+            abrupt = v_last is not None and abs(V - v_last) > self.dv_abrupt
+            self._v_last[bus] = V
 
             if not self.active[bus]:
                 if not in_range or abrupt:
-                    # Arm, latching the operating point from *before* the jump.
-                    base = prev if prev is not None else (V, iq, ia)
+                    # Arm, latching the operating point from *before* the
+                    # disturbance (t_pre seconds back).
+                    base = self._pre_disturbance(bus)
+                    if base is None:
+                        base = (V, iq, ia)
                     self.v_pre[bus], self.iq_pre[bus], self.ia_pre[bus] = base
                     self.active[bus] = True
                     self.t_onset[bus] = t
@@ -385,7 +409,14 @@ class Ted749Controller:
             else:
                 mode_tgt = iq_tgt = ia_tgt = 0.0
                 # Undisturbed: keep tracking the operating point to latch on.
-                self._prev[bus] = (V, iq, ia)
+                hist = self._hist[bus]
+                hist.append((t, V, iq, ia))
+                if t is None:
+                    del hist[:-1]
+                else:
+                    # Keep the samples of the last t_pre s plus one older.
+                    while len(hist) > 2 and hist[1][0] <= t - self.t_pre + 1e-9:
+                        hist.pop(0)
 
             if step_max is None:
                 self.lvrt_level[bus] = mode_tgt
