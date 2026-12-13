@@ -47,14 +47,27 @@ REST endpoints
 ``GET  /cosim/measurements``
     Only the measurements declared in ``configs`` (co-simulation subset).
 ``POST /set_input``
-    Write a single setpoint: ``{"name": "f_x", "value": 0.5}``
+    Write a single setpoint: ``{"name": "f_x", "value": 0.5}``.  Setpoints
+    apply at the next chunk; with ``app.state.ramp_chunks > 0`` they are
+    ramped over that many chunks instead (see :class:`RealTimeSimulator`).
 ``POST /setpoints``
     Write multiple setpoints — envelope ``{"setpoints": {"f_x": 0.5}, "timestamp": 1.0}``
     or flat ``{"f_x": 0.5}``.
 ``POST /cosim/setpoints``
     Write setpoints restricted to those declared in ``configs``; rejects unknown keys.
 ``GET  /status``
-    Returns ``{"is_running": bool, "t_sim": float}``
+    Returns ``{"is_running": bool, "t_sim": float, "paused": bool,
+    "clock": "wall" | "lockstep", "chunk_ms": float}``
+``POST /start``
+    Resume a paused simulator (``app.state.start_paused = True`` starts it
+    paused, e.g. while the controllers that drive it are launched).
+``POST /pause``
+    Pause the wall-clock loop (``t_sim`` holds; reads and writes still work).
+``POST /step``
+    Lockstep clock only (``app.state.clock = "lockstep"``): advance
+    ``{"n_chunks": n}`` chunks now and return the new ``t_sim``.  The
+    simulation advances only on request, so a coordinator can run its
+    controllers between chunks (deterministic, as fast as the solver).
 ``GET  /faults``
     Declared and currently-active fault buses (needs ``app.state.faults``).
 ``POST /faults/apply``
@@ -72,7 +85,7 @@ from contextlib import asynccontextmanager
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 
 def _resolve_emec_names(entry: dict, candidate_names: set[str]) -> list[str]:
@@ -164,6 +177,20 @@ class RealTimeSimulator:
         control parts (e.g. a fault-ride-through relay) can update the runtime
         inputs the next step will integrate with.  Kept duck-typed so this
         module has no dependency on ``pydae-bps``.
+    clock:
+        ``"wall"`` (default): a background thread advances one chunk every
+        ``chunk_ms`` of wall-clock time.  ``"lockstep"``: no thread; the
+        simulation advances only when :meth:`advance` is called (``POST
+        /step``).
+    paused:
+        Wall clock only: start paused; :meth:`resume` starts the simulation
+        (``t_sim`` holds while paused, reads and writes still work).
+    ramp_chunks:
+        ``0`` (default): a setpoint written through :meth:`set_input` /
+        :meth:`setpoints` is applied as it is, so the next chunk integrates
+        with it (what a controller writing its commands needs).  ``n > 0``:
+        the change is spread evenly over ``n`` chunks, an option for a model
+        whose solver fails on a large step (e.g. IDAS ``IDA_LINESEARCH_FAIL``).
     faults:
         Optional fault controller.  Any object exposing ``apply(bus)`` /
         ``clear(bus)`` and a ``buses`` property (typically a
@@ -173,11 +200,19 @@ class RealTimeSimulator:
         duck-typed for the same bps-independence reason.
     """
 
-    def __init__(self, model, chunk_ms: float = 50.0, ramp_chunks: int = 20,
+    def __init__(self, model, chunk_ms: float = 50.0, ramp_chunks: int = 0,
                  discrete=None, faults=None, solver: str = "idas",
                  trapezoidal_substeps: int | None = None,
-                 trapezoidal_linsol: str = "scipy"):
+                 trapezoidal_linsol: str = "scipy", clock: str = "wall",
+                 paused: bool = False):
+        if clock not in ("wall", "lockstep"):
+            raise ValueError(f"clock must be 'wall' or 'lockstep', not {clock!r}")
         self.model = model
+        self.clock = clock
+        # Wall clock: the loop runs while this event is set (cleared = paused).
+        self._resume = threading.Event()
+        if not paused:
+            self._resume.set()
         self.chunk_sec = chunk_ms / 1000.0
         self.t_sim: float = 0.0
         self._lock = threading.Lock()
@@ -504,20 +539,34 @@ class RealTimeSimulator:
 
     # ── background simulation loop ─────────────────────────────────────────
 
+    def _chunk(self):
+        """Advance one chunk: ramp, due fault clears, discrete part, integration.
+
+        Must be called with ``self._lock`` already held.  Raises
+        ``RuntimeError`` if the integration step fails (``t_sim`` is then not
+        advanced).
+        """
+        self._apply_next_ramp_step()
+        self._run_due_fault_clears()
+        self._run_discrete()
+        t_next = self.t_sim + self.chunk_sec
+        self._step()
+        self.t_sim = t_next
+
     def _sim_loop(self):
-        """Main loop executed in the background daemon thread."""
+        """Main loop executed in the background daemon thread (wall clock)."""
         self._build_stepper()
         self._wall_t0 = time.perf_counter()
 
         while self.is_running:
+            if not self._resume.is_set():
+                # Paused: t_sim holds; on resume the pacing restarts from here.
+                self._resume.wait(timeout=0.1)
+                self._rebase_pacing = True
+                continue
             with self._lock:
-                self._apply_next_ramp_step()
-                self._run_due_fault_clears()
-                self._run_discrete()
-                t_next = self.t_sim + self.chunk_sec
                 try:
-                    self._step()
-                    self.t_sim = t_next
+                    self._chunk()
                 except RuntimeError as exc:
                     print(f"[RT step failed at t_sim={self.t_sim:.3f} s] {exc}")
 
@@ -607,8 +656,41 @@ class RealTimeSimulator:
         process from exiting if the main thread finishes or raises.
         """
         self.is_running = True
+        if self.clock == "lockstep":
+            # No thread: the simulation advances only through advance().
+            self._build_stepper()
+            return
         self._thread = threading.Thread(target=self._sim_loop, daemon=True)
         self._thread.start()
+
+    @property
+    def paused(self) -> bool:
+        """Wall clock: whether the loop is paused (always False in lockstep)."""
+        return self.clock == "wall" and not self._resume.is_set()
+
+    def pause(self):
+        """Pause the wall-clock loop at the end of the present chunk."""
+        self._resume.clear()
+
+    def resume(self):
+        """Resume (or start, if created paused) the wall-clock loop."""
+        self._resume.set()
+
+    def advance(self, n_chunks: int = 1) -> float:
+        """Lockstep clock: advance *n_chunks* chunks now; return ``t_sim``.
+
+        Each chunk runs as in the wall-clock loop (ramp, fault clears,
+        discrete part, integration).  An integration failure raises
+        ``RuntimeError`` to the caller, with ``t_sim`` at the last good chunk.
+        """
+        if self.clock != "lockstep":
+            raise RuntimeError("advance() needs clock='lockstep'")
+        if not self.is_running:
+            raise RuntimeError("Simulator not started")
+        with self._lock:
+            for _ in range(int(n_chunks)):
+                self._chunk()
+            return self.t_sim
 
     def stop(self):
         """Signal the loop to exit and block until the thread joins.
@@ -684,14 +766,22 @@ class RealTimeSimulator:
         self._ramp_queue = new_chunks
 
     def set_input(self, name: str, value: float) -> None:
-        """Write a single runtime input via a smooth ramp."""
-        with self._lock:
-            self._enqueue_ramp({name: value})
+        """Write a single runtime input (ramped if ``ramp_chunks > 0``)."""
+        self.setpoints({name: value})
 
     def setpoints(self, setpoints_dict: dict[str, float]) -> None:
-        """Write one or more runtime inputs via a smooth ramp."""
+        """Write one or more runtime inputs in one lock acquisition.
+
+        With ``ramp_chunks = 0`` (default) the values are written as they are:
+        the next chunk integrates with them.  With ``ramp_chunks > 0`` each
+        change is ramped over that many chunks (:meth:`_enqueue_ramp`).
+        """
         with self._lock:
-            self._enqueue_ramp(setpoints_dict)
+            if self._ramp_chunks > 0:
+                self._enqueue_ramp(setpoints_dict)
+            else:
+                for name, value in setpoints_dict.items():
+                    self._write_one(name, value)
 
     # ── thread-safe input reader ──────────────────────────────────────────
 
@@ -762,6 +852,11 @@ class RealTimeSimulator:
 
 
 # ── Pydantic request / response schemas ────────────────────────────────────────
+
+class StepPayload(BaseModel):
+    """Payload for ``POST /step`` (lockstep clock)."""
+    n_chunks: int = Field(1, ge=1)
+
 
 class InputPayload(BaseModel):
     """Payload for ``POST /set_input`` — a single name/value pair."""
@@ -848,7 +943,7 @@ async def lifespan(app: FastAPI):
         )
 
     chunk_ms: float = getattr(app.state, "chunk_ms", 50.0)
-    ramp_chunks: int = getattr(app.state, "ramp_chunks", 20)
+    ramp_chunks: int = getattr(app.state, "ramp_chunks", 0)
     solver: str = getattr(app.state, "solver", "idas")
     trapezoidal_substeps = getattr(app.state, "trapezoidal_substeps", None)
     trapezoidal_linsol = getattr(app.state, "trapezoidal_linsol", "scipy")
@@ -859,11 +954,15 @@ async def lifespan(app: FastAPI):
     # Optional fault controller (e.g. pydae.bps.utils.faults.FaultController).
     # Duck-typed: any object with apply(bus)/clear(bus)/buses.
     faults = getattr(app.state, "faults", None)
+    # Clock: "wall" (default, background thread) or "lockstep" (POST /step).
+    clock: str = getattr(app.state, "clock", "wall")
+    start_paused: bool = getattr(app.state, "start_paused", False)
     simulator = RealTimeSimulator(model, chunk_ms=chunk_ms,
                                   ramp_chunks=ramp_chunks, discrete=discrete,
                                   faults=faults, solver=solver,
                                   trapezoidal_substeps=trapezoidal_substeps,
-                                  trapezoidal_linsol=trapezoidal_linsol)
+                                  trapezoidal_linsol=trapezoidal_linsol,
+                                  clock=clock, paused=start_paused)
 
     cosim_config = getattr(app.state, "cosim_config", None)
     if cosim_config:
@@ -1011,10 +1110,49 @@ def cosim_setpoints(payload: SetpointsPayload):
 
 @app.get("/status", summary="Simulator health check")
 def status():
-    """Return whether the simulator is running and the current simulation time."""
+    """Whether the simulator is running, the simulation time, the clock and pause state."""
     if simulator is None:
         return {"is_running": False, "t_sim": 0.0}
-    return {"is_running": simulator.is_running, "t_sim": simulator.t_sim}
+    return {"is_running": simulator.is_running, "t_sim": simulator.t_sim,
+            "paused": simulator.paused, "clock": simulator.clock,
+            "chunk_ms": simulator.chunk_sec * 1000.0}
+
+
+@app.post("/start", summary="Resume a paused simulator (wall clock)")
+def start():
+    """Resume the wall-clock loop (it starts paused with ``app.state.start_paused``)."""
+    if simulator is None:
+        raise HTTPException(status_code=503, detail="Simulator not running")
+    if simulator.clock != "wall":
+        raise HTTPException(status_code=409, detail="Lockstep clock: use POST /step")
+    simulator.resume()
+    return status()
+
+
+@app.post("/pause", summary="Pause the simulator (wall clock)")
+def pause():
+    """Pause the wall-clock loop; ``t_sim`` holds, reads and writes still work."""
+    if simulator is None:
+        raise HTTPException(status_code=503, detail="Simulator not running")
+    if simulator.clock != "wall":
+        raise HTTPException(status_code=409, detail="Lockstep clock: nothing runs between steps")
+    simulator.pause()
+    return status()
+
+
+@app.post("/step", summary="Advance n chunks (lockstep clock)")
+def step(payload: StepPayload):
+    """Advance ``n_chunks`` chunks now and return the new ``t_sim`` (lockstep only)."""
+    if simulator is None:
+        raise HTTPException(status_code=503, detail="Simulator not running")
+    if simulator.clock != "lockstep":
+        raise HTTPException(status_code=409, detail="Wall clock: set app.state.clock = 'lockstep'")
+    try:
+        t_sim = simulator.advance(payload.n_chunks)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500,
+                            detail={"error": str(exc), "t_sim": simulator.t_sim})
+    return {"status": "ok", "n_chunks": payload.n_chunks, "t_sim": t_sim}
 
 # ── Fault endpoints ────────────────────────────────────────────────────────────
 

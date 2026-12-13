@@ -81,22 +81,47 @@ The lock is held only for the minimum critical section. The pacing sleep
 happens **outside** the lock so that HTTP handlers are never blocked waiting
 for `time.sleep()` to return.
 
-### Setpoint ramping
+### Setpoint ramping (optional)
+
+By default (`ramp_chunks = 0`) a setpoint is written as it is: the next chunk
+integrates with the new value.  This is what a controller writing its commands
+to the plant needs (a ramp would add a delay inside its control loop).
 
 Applying a large setpoint step instantaneously can cause IDAS
 (`IDA_LINESEARCH_FAIL`) to fail to find consistent algebraic initial
-conditions for the new operating point.  To prevent this, every setpoint
-change is spread evenly over `ramp_chunks` integration chunks (default 20).
-
-With `chunk_ms = 50` ms and `ramp_chunks = 20` the ramp duration is 1 s.
-Tune `ramp_chunks` to match the dynamics of your model:
+conditions for the new operating point.  If that happens with your model, set
+`ramp_chunks > 0`: every setpoint change is then spread evenly over that many
+integration chunks (with `chunk_ms = 50` ms and `ramp_chunks = 20` the ramp
+lasts 1 s).  The `"trapezoidal"` solver does not need `calc_ic` and is less
+sensitive to steps.
 
 ```python
-app.state.ramp_chunks = 10   # faster ramp: 10 × chunk_ms
+app.state.ramp_chunks = 10   # ramp every change over 10 × chunk_ms
 ```
 
 If a step still fails (e.g. model instability), the background thread logs the
 error and continues from the next chunk rather than crashing.
+
+### Clock: wall, paused start, lockstep
+
+- **Wall clock** (`clock = "wall"`, default): the background thread advances
+  one chunk every `chunk_ms` of wall-clock time.  With `start_paused = True`
+  the server starts with `t_sim` held (reads and writes work), for example
+  while the controllers that drive the plant are launched; `POST /start`
+  starts the simulation and `POST /pause` holds it again.  After a pause the
+  pacing restarts from the present time (no catch-up burst).
+- **Lockstep** (`clock = "lockstep"`): no background thread.  The simulation
+  advances only on `POST /step` (`{"n_chunks": n}`, default 1), which runs the
+  chunks at once and returns the new `t_sim`.  A coordinator can then run its
+  controllers between chunks: the run is deterministic and goes as fast as the
+  solver allows.  Each chunk is the same as in the wall-clock loop (ramp, due
+  fault clears, discrete part, integration), so the same number of chunks
+  gives the same state with either clock.
+
+```python
+app.state.clock = "lockstep"          # or "wall" (default)
+app.state.start_paused = True         # wall clock: wait for POST /start
+```
 
 ### Solver: IDAS vs trapezoidal
 
@@ -211,7 +236,7 @@ sequenceDiagram
 
     loop every chunk_sec
         Thread->>Lock: acquire
-        Thread->>Thread: apply ramp step (if pending)
+        Thread->>Thread: apply ramp step (if ramp_chunks > 0 and pending)
         Thread->>Thread: discrete.step(model) (if attached)
         Thread->>IDAS: integrator(x, y_run, p)
         IDAS-->>Thread: x_next, y_run_next
@@ -222,7 +247,7 @@ sequenceDiagram
 
     Client->>API: POST /setpoints
     API->>Lock: acquire
-    API->>API: enqueue ramp toward target values
+    API->>API: write values (or enqueue a ramp if ramp_chunks > 0)
     API->>Lock: release
     API-->>Client: {"status": "ok"}
 
@@ -286,7 +311,7 @@ model.ini(
 # ── 3. Attach to the FastAPI app and serve ──────────────────────────────────
 app.state.model       = model
 app.state.chunk_ms    = 50.0   # integration chunk in milliseconds
-app.state.ramp_chunks = 20     # setpoint ramp duration in chunks
+app.state.ramp_chunks = 0      # setpoints applied at the next chunk (> 0: ramp over n chunks)
 
 uvicorn.run(app, host="0.0.0.0", port=8000)
 ```
@@ -380,7 +405,43 @@ Returns the simulator health and current simulation time.
 **Response**
 
 ```json
-{"is_running": true, "t_sim": 3.15}
+{"is_running": true, "t_sim": 3.15, "paused": false, "clock": "wall", "chunk_ms": 50.0}
+```
+
+---
+
+### `POST /start`
+
+Wall clock: resume a paused simulator (it starts paused with
+`app.state.start_paused = True`).  Returns the status.  `409` with the
+lockstep clock.
+
+---
+
+### `POST /pause`
+
+Wall clock: pause the simulator at the end of the present chunk; `t_sim`
+holds, reads and writes still work.  Returns the status.  `409` with the
+lockstep clock.
+
+---
+
+### `POST /step`
+
+Lockstep clock: advance `n_chunks` chunks now (`n_chunks >= 1`, default 1).
+`409` with the wall clock; `500` with `{"error", "t_sim"}` if an integration
+step fails (`t_sim` at the last good chunk).
+
+**Request body**
+
+```json
+{"n_chunks": 2}
+```
+
+**Response**
+
+```json
+{"status": "ok", "n_chunks": 2, "t_sim": 0.1}
 ```
 
 ---
@@ -523,8 +584,8 @@ resolution for the clear, just as for apply — fewer steps = faster.
 
 ### `POST /set_input`
 
-Write a single runtime input.  The change is ramped over `ramp_chunks`
-integration chunks.
+Write a single runtime input.  It applies at the next chunk (ramped over
+`ramp_chunks` integration chunks if `ramp_chunks > 0`).
 
 **Request body**
 
@@ -542,8 +603,9 @@ integration chunks.
 
 ### `POST /setpoints`
 
-Write several runtime inputs atomically.  All values are enqueued as a single
-ramp so that the solver never sees a partially-updated input vector.
+Write several runtime inputs atomically, in one lock acquisition, so the
+solver never sees a partially-updated input vector.  They apply at the next
+chunk (with `ramp_chunks > 0`, they are enqueued as a single ramp).
 
 An optional `timestamp` field (wall-clock seconds from the sender) is echoed
 back in the response and can be used by the co-simulation framework for
@@ -623,7 +685,9 @@ Returns **501** if no co-simulation config was loaded.
 | `solver` | `str` | `"idas"` | Per-chunk integrator: `"idas"` (adaptive SUNDIALS, robust) or `"trapezoidal"` (fixed-step, faster) |
 | `trapezoidal_substeps` | `int` | `None` | Trapezoid sub-steps per chunk (`None` → `round(chunk_sec/Dt)`) |
 | `trapezoidal_linsol` | `str` | `"scipy"` | Newton linear backend: `"scipy"` (sparse LU) or a `ca.Linsol` plugin (`"qr"`, `"lapacklu"`, …) |
-| `ramp_chunks` | `int` | `20` | Number of chunks to spread each setpoint change over |
+| `clock` | `str` | `"wall"` | `"wall"`: background thread paced by the wall clock; `"lockstep"`: advances only on `POST /step` |
+| `start_paused` | `bool` | `False` | Wall clock: start with `t_sim` held until `POST /start` |
+| `ramp_chunks` | `int` | `0` | `0`: setpoints applied at the next chunk; `n > 0`: each change spread over `n` chunks |
 | `cosim_config` | `dict` | `{}` | Parsed `configs` section from the co-simulation JSON |
 | `discrete` | `object` | `None` | Discrete-control hook with `step(model)` (e.g. {class}`~pydae.bps.discrete.DiscreteOrchestrator`), run once per chunk before integrating |
 | `faults` | `object` | `None` | Fault controller with `apply(bus)` / `clear(bus)` / `buses` (e.g. {class}`~pydae.bps.utils.faults.FaultController`), driven under the lock by the fault endpoints |
@@ -692,7 +756,7 @@ A chunk too small relative to the integrator's computation time will produce
 continuous overrun warnings.  If that happens, increase `chunk_ms` or reduce
 the model size.
 
-### Why ramp setpoints?
+### Why the optional setpoint ramp?
 
 IDAS computes consistent algebraic initial conditions (`calc_ic=True`) at the
 start of each chunk.  A large instantaneous step in `u_run` makes the
