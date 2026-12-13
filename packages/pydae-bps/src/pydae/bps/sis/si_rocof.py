@@ -4,8 +4,9 @@ Synthetic inertia ``si_rocof``: power proportional to the measured RoCoF.
 A grid-support function, not a device: it produces a power deviation
 :math:`\Delta p_h` that its **parent** adds to its active-power reference, like
 :mod:`pydae.bps.pfrs.pfr_droop`. It is nested in the parent's HJSON entry under
-``si`` (in a converter, ``pv_pq_ss``: added to ``p_s_ppc`` with the ``pfr``
-response, converter base).
+``si`` (in a converter, ``pv_pq_ss`` or ``bess_pq_ss``: added to ``p_s_ppc``,
+with the ``pfr`` response in ``pv_pq_ss``, before the converter's filter;
+converter base).
 
 The law is the inertial response of a machine with inertia constant :math:`H`
 (on the parent's rating):

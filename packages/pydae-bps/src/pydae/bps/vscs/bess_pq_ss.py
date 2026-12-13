@@ -197,7 +197,9 @@ def bess_pq_ss(grid, name, bus_name, data_dict):
     grid-following VSC whose inner current loops are assumed ideal.
     Power references from a plant controller pass through an optional
     state-space filter (A_pq/B_pq/C_pq/D_pq).  SOC is regulated via a
-    PI controller that modulates the active power setpoint.
+    PI controller that modulates the active power setpoint.  A synthetic
+    inertia nested under ``si`` (:mod:`pydae.bps.sis`) is added to the
+    P reference before the filter, converter base.
 
     Parameters
     ----------
@@ -333,9 +335,16 @@ def bess_pq_ss(grid, name, bus_name, data_dict):
     sys = ss_num2sym(f"{name}", A_mat, B_mat, C_mat, D_mat, backend=backend)
     p_s_ppc_sym = backend.symbols(f"p_s_ppc_{name}")
     q_s_ppc_sym = backend.symbols(f"q_s_ppc_{name}")
-    sys["dx"] = _replace(sys["dx"], sys["u"][0, 0], p_s_ppc_sym)
+    # P reference: the plant command plus, if an 'si' function is nested in this
+    # entry, its inertial response (RoCoF of this converter's bus PMU), before
+    # the filter, as in pv_pq_ss
+    p_s_in = p_s_ppc_sym
+    if "si" in data_dict:
+        from pydae.bps.sis.sis import add_si
+        p_s_in = p_s_in + add_si(grid.dae, data_dict["si"], name, backend, default_bus=bus_name)
+    sys["dx"] = _replace(sys["dx"], sys["u"][0, 0], p_s_in)
     sys["dx"] = _replace(sys["dx"], sys["u"][1, 0], q_s_ppc_sym)
-    sys["z_evaluated"] = _replace(sys["z_evaluated"], sys["u"][0, 0], p_s_ppc_sym)
+    sys["z_evaluated"] = _replace(sys["z_evaluated"], sys["u"][0, 0], p_s_in)
     sys["z_evaluated"] = _replace(sys["z_evaluated"], sys["u"][1, 0], q_s_ppc_sym)
     p_s_ref = sys["z_evaluated"][0, 0]
     q_s_ref = sys["z_evaluated"][1, 0]

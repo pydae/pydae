@@ -115,3 +115,47 @@ def test_ramp(tmp_path, monkeypatch):
     assert p_si[during] == pytest.approx(0.1, abs=2e-3)                  # -2·5·(-0.5/50)
     assert p_s[during] == pytest.approx(0.6, abs=3e-3)
     assert p_si[t > 2.3] == pytest.approx(0.0, abs=2e-3)                  # ramp over: no inertia power
+
+
+def _bess_net(**si_overrides):
+    """The same network with a bess_pq_ss (name A) at the PV bus instead of the PV."""
+    from tests.bps.vscs.test_vscs import _bess_params
+
+    net = _pfr_net()
+    pv = net.pop("pvs")[0]
+    bess = _bess_params(with_filter=False)
+    bess.update(name="A", bus=pv["bus"], si={**SI, **si_overrides})
+    net["vscs"] = [bess]
+    return net
+
+
+def test_nested_in_bess(tmp_path, monkeypatch):
+    grid = _construct(_bess_net(), "si_bess", tmp_path, monkeypatch)
+    assert "p_si_A" in [str(v) for v in grid.dae["y_run"]]
+    assert str(grid.dae["h_dict"]["rocof_si_A"]) == f"rocof_pmu_{_pfr_net()['pvs'][0]['bus']}"
+
+
+@pytest.mark.model
+def test_ramp_bess(tmp_path, monkeypatch):
+    """A −0.5 Hz/s ramp: the BESS injects +0.1 pu (H = 5 s) through its P filter."""
+    from pydae.bps.discrete import DiscreteOrchestrator
+
+    grid = _construct(_bess_net(db=0.0), "si_bess_ramp", tmp_path, monkeypatch)
+    from pydae.core.builder import CasadiBuilder, CasadiModel
+    model = CasadiModel(CasadiBuilder(grid.sys_dict).build())
+    model.ini({"soc_frz_A": 1.0}, xy_0=grid.dae["xy_0_dict"])     # SOC frozen: a steady state exists
+    disc = DiscreteOrchestrator.from_model(model, modules=[])
+    model.Dt = 0.002
+    W_N, theta, log = 2 * math.pi * 50.0, 0.0, []
+    for t in np.arange(model.Dt, 3.0 + model.Dt / 2, model.Dt):
+        disc.step(model, t)
+        f_dev = -0.5 * (min(max(t - model.Dt / 2, 1.0), 2.0) - 1.0)
+        theta += W_N / 50.0 * f_dev * model.Dt
+        model.run(t, {"theta_ref_GRID": theta}, method="trapezoidal")
+        log.append((t, model.get_value("p_si_A"), model.get_value("p_s_A")))
+    t, p_si, p_s = np.array(log).T
+    during = (t > 1.5) & (t < 2.0)
+    p_0 = p_s[t < 1.0][-1]
+    assert p_si[during] == pytest.approx(0.1, abs=2e-3)
+    assert p_s[during] - p_0 == pytest.approx(0.1, abs=5e-3)          # after the 0.1 s P filter
+    assert p_s[t > 2.6] - p_0 == pytest.approx(0.0, abs=5e-3)
