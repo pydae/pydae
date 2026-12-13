@@ -488,13 +488,26 @@ class BpsBuilder:
                     # self.dae['h_dict'].update({f"q_line_{bus_k}_{bus_j}":Q_line_from}) 
 
 
-                    G_jk = G[idx_j,idx_k] 
-                    B_jk = B[idx_j,idx_k] 
+                    # Power entering the pi-section at each end, line charging
+                    # included: S_jk = V_j conj(I_jk) with
+                    # I_jk = y (V_j - V_k) + j (bs/2) V_j, y = g + j b.
+                    # This is what a meter at the end of the line (e.g. the POI)
+                    # reads. Without the bs/2 term the flows were those of the
+                    # series branch only, so P_jk + P_kj gave the losses but
+                    # Q_jk + Q_kj gave X*I^2 instead of X*I^2 - charging, and
+                    # the reactive power at a POI fed through a cable was wrong.
+                    # The per-branch primitive (g_, b_, bs_) is used, as for the
+                    # currents below, so parallel circuits each get their own flow.
+                    g_jk = self.backend.symbols(f"g_{line_name}")
+                    b_jk = self.backend.symbols(f"b_{line_name}")
+                    bs_jk = self.backend.symbols(f"bs_{line_name}")
                     theta_jk = theta_j - theta_k
-                    P_line_to   = V_j*V_k*(G_jk*self.backend.cos(theta_jk) + B_jk*self.backend.sin(theta_jk)) - V_j**2*(G_jk)
-                    Q_line_to   = V_j*V_k*(G_jk*self.backend.sin(theta_jk) - B_jk*self.backend.cos(theta_jk)) + V_j**2*(B_jk)
-                    P_line_from = V_j*V_k*(G_jk*self.backend.cos(-theta_jk) + B_jk*self.backend.sin(-theta_jk)) - V_k**2*(G_jk)
-                    Q_line_from = V_j*V_k*(G_jk*self.backend.sin(-theta_jk) - B_jk*self.backend.cos(-theta_jk)) + V_k**2*(B_jk)
+                    cos_jk = self.backend.cos(theta_jk)
+                    sin_jk = self.backend.sin(theta_jk)
+                    P_line_to   =  V_j**2*g_jk - V_j*V_k*(g_jk*cos_jk + b_jk*sin_jk)
+                    Q_line_to   = -V_j**2*(b_jk + bs_jk/2) - V_j*V_k*(g_jk*sin_jk - b_jk*cos_jk)
+                    P_line_from =  V_k**2*g_jk - V_j*V_k*(g_jk*cos_jk - b_jk*sin_jk)
+                    Q_line_from = -V_k**2*(b_jk + bs_jk/2) + V_j*V_k*(g_jk*sin_jk + b_jk*cos_jk)
 
                     p_line_to_pu, q_line_to_pu = self.backend.symbols(f"p_line_pu_{bus_j}_{bus_k}, q_line_pu_{bus_j}_{bus_k}")
                     p_line_from_pu, q_line_from_pu = self.backend.symbols(f"p_line_pu_{bus_k}_{bus_j}, q_line_pu_{bus_k}_{bus_j}")
