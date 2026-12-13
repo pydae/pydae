@@ -17,15 +17,16 @@ Frequency measurement, chosen with ``freq: {type: ...}``:
   (:func:`pydae.bps.measurements.pll.bus_frequency`) is in the DAE, like a
   transducer, and the controller samples its ``omega_pll_{bus}``; without
   ``bus`` (and no parent default) it samples ``omega_coi``.
-* ``"pmu"`` — **discrete**: the sliding-window least-squares PMU of
-  :mod:`pydae.bps.measurements.pmu` on ``theta_{bus}``, sampled every ``dt`` over a
-  window ``Tw`` (defaults 1 ms, 100 ms) and shared with any other controller
-  asking for the same PMU on that bus. The frequency fit defaults to
-  ``order: 1`` (no overshoot on a step, lags a ramp by ``Tw/2``); ``order: 2``
-  is exact on a ramp but overshoots a step by 50 %. ``rocof_pfr`` always comes
-  from a quadratic fit over ``Tw_rocof`` (default ``Tw``). Nothing is added to the DAE. It needs a
-  ``bus`` and is updated on every call (every solver step), not only every
-  ``Ts``.
+* ``"pmu"`` — **discrete**: the sliding-window PMU of ``bus``
+  (:func:`pydae.bps.measurements.pmu.bus_pmu_input`, one per bus, shared with
+  every function and controller on it), written into the input
+  ``omega_pmu_{bus}`` every solver step by the ``measurements`` family, which
+  is stepped before ``pfrs``. Nothing is added to the DAE. Settings ``dt``,
+  ``Tw`` (defaults 1 ms, 100 ms), ``order`` (default 1: no overshoot on a
+  step, lags a ramp by ``Tw/2``; 2: exact on a ramp, overshoots a step by
+  50 %), ``Tw_rocof``, ``f_n``; or ``class: "P" | "M"`` (+ ``Fs``) for the
+  IEC/IEEE 60255-118-1 preset. ROCOF is published as ``rocof_pmu_{bus}``.
+  Needs a bus.
 
 :math:`\Delta p_{pfr}` (``p_pfr_{name}``) becomes a model **input** that the
 controller writes every sample. The parent uses it exactly as with ``pfr_droop``:
@@ -56,8 +57,7 @@ HJSON (nested in the parent; the keys of ``pfr_droop`` plus ``Ts``)::
 
 Names (``{name}`` = parent name): input ``p_pfr_{name}`` (written by the
 controller each sample; do not set it yourself); outputs ``p_pfr_{name}``,
-``omega_pfr_{name}`` (the frequency it samples, pu; with the PMU an input the
-controller writes, with ``rocof_pfr_{name}``, Hz/s, alongside). Internal signals:
+``omega_pfr_{name}`` (the frequency it samples, pu). Internal signals:
 ``DiscreteOrchestrator.report['pfrs'][<name>]``.
 
 ## Usage
@@ -86,7 +86,7 @@ section of the network JSON (see [Overview](../../overview.md)).
 | $\Delta p_{min}$ | `-` | -1.0 | pu | Lower limit of the response (parent base) |
 | $\omega_{ref}$ | `-` | 1.0 | pu | Frequency reference |
 | $-$ | `-` | parent's bus / omega_coi | - | Bus whose frequency is measured |
-| $-$ | `-` | {type: pll} | - | Frequency measurement: {type: pll} (continuous PLL) or {type: pmu, dt, Tw, order, Tw_rocof, f_n} (sliding-window PMU; order 1 by default) |
+| $-$ | `-` | {type: pll} | - | Frequency measurement: {type: pll} (continuous PLL) or {type: pmu, dt, Tw, order, Tw_rocof, f_n} (discrete PMU written into omega_pmu_<bus>; order 1 by default) |
 
 ### Outputs
 
@@ -94,7 +94,6 @@ section of the network JSON (see [Overview](../../overview.md)).
 |---|---|---|---|---|
 | $\Delta p_{pfr}$ | `p_pfr` | 0.0 | pu | Power deviation added to the parent's P reference (input written each sample) |
 | $\omega$ | `omega_pfr` | 1.0 | pu | Frequency sampled by the droop |
-| $\dot f$ | `rocof_pfr` | 0.0 | Hz/s | ROCOF from the PMU (only with freq type pmu) |
 
 
 ## Source

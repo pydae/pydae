@@ -110,6 +110,32 @@ Typical use in a discrete controller::
             self.pmu.update(model, t)              # safe to call from many controllers
             f, rocof = self.pmu.freq, self.pmu.dfreq
 
+Performance-class presets
+-------------------------
+:func:`pmu_class_settings` (or ``class: "P" | "M"`` in a ``freq: {type: "pmu"}``
+block) sets the windows from the IEC/IEEE 60255-118-1 / IEEE C37.118.1a step
+response-time limits, so the PMU is the **slowest one the class allows** — the
+conservative choice for a controller study:
+
+=====  ====================  ======================  =====
+class  ``Tw`` (FREQ)         ``Tw_rocof`` (DFREQ)    order
+=====  ====================  ======================  =====
+P      4.5/f_n (90 ms @50)   6/f_n (120 ms @50)      2
+M      14/F_s                14/F_s                  2
+=====  ====================  ======================  =====
+
+``F_s`` is the reporting rate (frames/s, default ``f_n``). A sliding window
+forgets a disturbance completely after its length, so the step response time is
+at most ``Tw`` (``Tw_rocof``) by construction. ``order`` 2 because the
+estimator reports at the window end, with no timestamp compensation: order 1
+would lag the standard's ±1 Hz/s ramp by ``Tw/2`` (45 mHz for class P),
+whereas order 2 tracks it exactly. The standard does not limit the frequency
+overshoot on a step (it limits the phasor's), so order 2's 50 % overshoot is
+allowed. Explicit ``Tw``/``Tw_rocof``/``order`` override the preset.
+The M-class FREQ limit (14/F_s) is the value commonly cited for the 2014
+amendment; check it against the standard text before relying on it for
+compliance.
+
 Call ``update`` every solver step. If the solver step is longer than ``dt``,
 the missing samples are interpolated linearly between the last sample and the
 present value; keep ``dt`` a divisor of the solver step for real PMU behaviour.

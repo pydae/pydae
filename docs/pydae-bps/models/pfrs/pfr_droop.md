@@ -17,9 +17,24 @@ HJSON entry under ``pfr``:
   ``p_s_ppc`` (converter base). Do not use both levels on the same converters:
   a PPC integrator would cancel a converter-level response.
 
-Frequency: the PLL of ``bus`` (:func:`pydae.bps.measurements.pll.bus_frequency`,
-shared with any other function on that bus); without ``bus``, the parent's
-default bus (a converter's own bus); without either, ``omega_coi``.
+Frequency, chosen with ``freq: {type: ...}``:
+
+* ``"pll"`` (default): the PLL of ``bus``
+  (:func:`pydae.bps.measurements.pll.bus_frequency`, shared with any other
+  function on that bus); without ``bus``, the parent's default bus (a
+  converter's own bus); without either, ``omega_coi``.
+* ``"pmu"``: the discrete PMU of ``bus``
+  (:func:`pydae.bps.measurements.pmu.bus_pmu_input`, one per bus, shared),
+  written into the input ``omega_pmu_{bus}`` every solver step; the droop
+  stays continuous. Settings ``dt``, ``Tw``, ``order`` (default 1),
+  ``Tw_rocof``, ``f_n``, or ``class: "P" | "M"`` (+ ``Fs``) for the
+  IEC/IEEE 60255-118-1 preset (:func:`~pydae.bps.measurements.pmu.pmu_class_settings`). The frequency then only moves while something steps
+  :class:`pydae.bps.discrete.DiscreteOrchestrator`
+  (``disc.step(model, t); model.run(t)``, or the real-time API), and is held
+  between solver steps. Any run method works; in a step-by-step loop with
+  ``idas_grid`` pass ``reuse_integrator=True``, or every ``run(t)`` call builds
+  a new integrator (measured 0.26 vs 0.09 ms/step on the pfr_droop fixture).
+  Needs a bus.
 
 Equations
 ---------
@@ -39,7 +54,8 @@ HJSON (nested in the parent)::
 
     pfr: {type: "pfr_droop", bus: "POI",
           R: 0.05, db: 0.0002, T_pfr: 0.0,
-          Dp_max: 0.1, Dp_min: -0.1, omega_ref: 1.0}
+          Dp_max: 0.1, Dp_min: -0.1, omega_ref: 1.0,
+          freq: {type: "pmu", dt: 0.01, Tw: 0.05, order: 1}}   // optional; default PLL
 
 Names (``{name}`` = parent name): algebraic ``p_pfr_{name}``; state
 ``x_pfr_{name}`` (if ``T_pfr > 0``); parameters ``R_pfr_{name}``,
@@ -74,7 +90,8 @@ section of the network JSON (see [Overview](../../overview.md)).
 | $\Delta p_{max}$ | `Dp_max_pfr` | 1.0 | pu | Upper limit of the response (parent base) |
 | $\Delta p_{min}$ | `Dp_min_pfr` | -1.0 | pu | Lower limit of the response (parent base) |
 | $\omega_{ref}$ | `omega_ref_pfr` | 1.0 | pu | Frequency reference |
-| $-$ | `-` | parent's bus / omega_coi | - | Bus whose PLL frequency is used |
+| $-$ | `-` | parent's bus / omega_coi | - | Bus whose frequency is used |
+| $-$ | `-` | {type: pll} | - | Frequency measurement: {type: pll} (continuous PLL) or {type: pmu, dt, Tw, order, Tw_rocof, f_n} (discrete PMU written into omega_pmu_<bus>) |
 
 ### Dynamic States
 
