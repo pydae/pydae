@@ -151,7 +151,7 @@ def trafo_yprim(S_n,U_1n,U_2n,Z_cc,connection='Dyg11'):
     
     '''
 
-    connections_list = ['Dyn1', 'Yy_3wires','Dyn5','Dyn11','Dyn11t','Ygd5_3w','Ygd1_3w','Ygd11_3w','ZigZag','Dyg11_3w','Dyg11','Ynd11']
+    connections_list = ['Dyn1', 'Yy_3wires','Dyn5','Dyn11','Dyn11t','Ygd5_3w','Ygd1_3w','Ygd11_3w','ZigZag','Dyg11_3w','Dyg11','Ynd11','YNyn0']
 
     if connection not in connections_list:
         closest_connection = difflib.get_close_matches(connection, connections_list)
@@ -746,6 +746,55 @@ def trafo_yprim(S_n,U_1n,U_2n,Z_cc,connection='Dyg11'):
 
         nodes_j = [0,1,2,3]
         nodes_k = [0,1,2]   
+
+    if connection=='YNyn0':
+        # star-star, both neutrals brought out (bus node 3 on both sides), no phase shift:
+        # per phase, HV+ to the phase node and HV- to the HV neutral, LV+ to the phase node
+        # and LV- to the LV neutral (the same polarity on both sides)
+        z_a = 3*Z_cc*1.0**2/S_n
+        z_b = 3*Z_cc*1.0**2/S_n
+        z_c = 3*Z_cc*1.0**2/S_n
+        U_1 = U_1n/np.sqrt(3)
+        U_2 = U_2n/np.sqrt(3)
+        Z_B = np.array([[z_a, 0.0, 0.0],
+                        [0.0, z_b, 0.0],
+                        [0.0, 0.0, z_c],])
+
+        B = np.array([[ 1, 0, 0],
+                      [-1, 0, 0],
+                      [ 0, 1, 0],
+                      [ 0,-1, 0],
+                      [ 0, 0, 1],
+                      [ 0, 0,-1]])
+
+        N_a = np.array([[ 1/U_1,     0],
+                        [-1/U_1,     0],
+                        [     0, 1/U_2],
+                        [     0,-1/U_2]])
+        N_row_a = np.hstack((N_a,np.zeros((4,4))))
+        N_row_b = np.hstack((np.zeros((4,2)),N_a,np.zeros((4,2))))
+        N_row_c = np.hstack((np.zeros((4,4)),N_a))
+
+        N = np.vstack((N_row_a,N_row_b,N_row_c))
+
+        Y_1 = B @ np.linalg.inv(Z_B) @ B.T
+        Y_w = N @ Y_1 @ N.T
+        A_trafo = np.zeros((8,12))
+        A_trafo[0,0] = 1.0     # A <- HV+ a
+        A_trafo[1,4] = 1.0     # B <- HV+ b
+        A_trafo[2,8] = 1.0     # C <- HV+ c
+        A_trafo[3,1] = 1.0     # N <- HV- a, b, c
+        A_trafo[3,5] = 1.0
+        A_trafo[3,9] = 1.0
+        A_trafo[4,2] = 1.0     # a <- LV+ a
+        A_trafo[5,6] = 1.0     # b <- LV+ b
+        A_trafo[6,10] = 1.0    # c <- LV+ c
+        A_trafo[7,3] = 1.0     # n <- LV- a, b, c
+        A_trafo[7,7] = 1.0
+        A_trafo[7,11] = 1.0
+
+        nodes_j = [0,1,2,3]
+        nodes_k = [0,1,2,3]
 
     if connection in ['Dyn11t']:
         Y_prim = sym.simplify(sym.Matrix(A_trafo @ Y_w @ A_trafo.T))
