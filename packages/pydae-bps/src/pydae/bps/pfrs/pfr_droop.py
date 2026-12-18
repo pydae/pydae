@@ -125,7 +125,7 @@ def pfr_droop(dae, data, name, backend, default_bus=None):
     # Droop with dead band
     # ------------------------------------------------------------------
     Domega = omega - omega_ref
-    Domega_db = Domega - backend.hard_limits(Domega, -db, db)    # excess over the dead band
+    Domega_db = backend.dead_band(Domega, db)                   # excess over the dead band
     p_droop = -Domega_db / R
 
     if with_lag:

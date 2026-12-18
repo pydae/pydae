@@ -99,7 +99,7 @@ def qv_droop(dae, data, name, backend, default_bus=None):
     # Characteristic with dead band
     # ------------------------------------------------------------------
     Dv = V_m - V_ref
-    Dv_db = Dv - backend.hard_limits(Dv, -db, db)              # excess over the dead band
+    Dv_db = backend.dead_band(Dv, db)                          # excess over the dead band
     q_droop = -K * Dv_db
 
     if with_lag:

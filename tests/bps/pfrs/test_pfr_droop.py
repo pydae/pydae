@@ -141,3 +141,47 @@ def test_pmu_frequency(tmp_path, monkeypatch):
                   method="trapezoidal")
     assert model.get_value("omega_pmu_PV") == pytest.approx(1.004, abs=1e-6)
     assert model.get_value("p_s_A") == pytest.approx(0.5 - (0.004 - 0.0002) / 0.05, abs=1e-3)
+
+
+# -----------------------------------------------------------------------------
+# dead band in the small-signal model (builder dead_band)
+# -----------------------------------------------------------------------------
+def test_dead_band_function_both_backends():
+    """dead_band(x, db): x - db above, x + db below, 0 inside; with db = 0 the slope at x = 0 is 1
+    in sympy and casadi (x - hard_limits(x, -db, db) gave 0 and 0.75 there)."""
+    import casadi as ca
+    import sympy as sp
+    from pydae.core.builder.casadi_builder import MathBackend
+
+    for use_casadi in (False, True):
+        b = MathBackend(use_casadi)
+        if use_casadi:
+            x, db = ca.SX.sym("x"), ca.SX.sym("db")
+            e = b.dead_band(x, db)
+            val = ca.Function("v", [x, db], [e])
+            der = ca.Function("d", [x, db], [ca.jacobian(e, x)])
+            num = lambda f, xv, dbv: float(f(xv, dbv))  # noqa: E731
+        else:
+            x, db = sp.symbols("x db")
+            e = b.dead_band(x, db)
+            val, der = e, sp.diff(e, x)
+            num = lambda f, xv, dbv: float(f.subs({x: xv, db: dbv}))  # noqa: E731
+        assert num(der, 0.0, 0.0) == pytest.approx(1.0)                 # db = 0: the function is x
+        assert num(der, 0.0, 0.01) == pytest.approx(0.0)                # inside a band
+        assert num(val, 0.03, 0.01) == pytest.approx(0.02)
+        assert num(val, -0.03, 0.01) == pytest.approx(-0.02)
+        assert num(val, 0.005, 0.01) == pytest.approx(0.0)
+
+
+@pytest.mark.model
+def test_zero_dead_band_in_the_linear_model(tmp_path, monkeypatch):
+    """With db = 0 the linearized model at nominal frequency (exactly on the edge of the band)
+    has the pure droop: d(dx_pfr/dt)/d(omega_pll) = -1/(R T_pfr); with db > 0 it has none."""
+    R, T = 0.05, 0.5
+    for db, expected in ((0.0, -1.0 / (R * T)), (0.0002, 0.0)):
+        grid = _construct(_net(db=db, R=R, T_pfr=T), f"pfr_lin_{'db' if db else 'nodb'}", tmp_path, monkeypatch)
+        model = _model(grid)
+        p_vec = np.concatenate((model.p_vals, model.u_run_vals))
+        Fx = np.array(model._Fx_fn(model.x, model.y_run, p_vec))
+        i, j = model.x_names.index("x_pfr_A"), model.x_names.index("omega_pll_PV")
+        assert Fx[i, j] == pytest.approx(expected, rel=1e-9, abs=1e-12)

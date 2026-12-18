@@ -102,7 +102,7 @@ def si_rocof(dae, data, name, backend, default_bus=None):
     # Inertial response with dead band
     # ------------------------------------------------------------------
     rocof_pu = rocof / f_n
-    r_db = rocof_pu - backend.hard_limits(rocof_pu, -db, db)     # excess over the dead band
+    r_db = backend.dead_band(rocof_pu, db)                       # excess over the dead band
     p_inertia = -2.0 * H * r_db
 
     if with_lag:

@@ -164,6 +164,17 @@ class MathBackend:
             # Piecewise codegens to clean C ternary; Min/Max produces Heaviside
             return self.sp.Piecewise((x_min, x < x_min), (x_max, x > x_max), (x, True))
 
+    def dead_band(self, x, db):
+        """Excess of x over a symmetric dead band [-db, db]: x - db above it, x + db below, 0 inside.
+
+        The linear branches are active at the equality (x >= db, x <= -db), so with db = 0 the
+        function is x and its derivative at x = 0 is 1: a small-signal model keeps the function
+        (x - hard_limits(x, -db, db) gives 0 with sympy and 0.75 with casadi there).
+        """
+        if self.use_casadi:
+            return self.ca.if_else(x >= db, x - db, self.ca.if_else(x <= -db, x + db, 0.0))
+        return self.sp.Piecewise((x - db, x >= db), (x + db, x <= -db), (0, True))
+
     def min(self, *args):
         if self.use_casadi:
             if len(args) == 2:
